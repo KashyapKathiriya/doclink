@@ -1,0 +1,70 @@
+import { expect, test } from '@playwright/test';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+
+async function samplePdf() {
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  for (let page = 1; page <= 3; page++) {
+    pdf.addPage().drawText(`Project proposal, page ${page}`, { x: 60, y: 760, size: 24, font });
+  }
+  return Buffer.from(await pdf.save());
+}
+
+test('send a document, read it as the recipient, then revoke it', async ({ page, browser }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'I have an invite code' }).click();
+  await page.getByLabel('Email').fill(`sender-${Date.now()}@example.com`);
+  await page.getByLabel('Password').fill('a long password');
+  await page.getByLabel('Invite code').fill('e2e-invite');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Documents' })).toBeVisible();
+
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'proposal.pdf',
+    mimeType: 'application/pdf',
+    buffer: await samplePdf(),
+  });
+  await expect(page.getByRole('heading', { name: 'proposal.pdf' })).toBeVisible();
+
+  await page.getByLabel('Who is it for?').fill('Acme hiring team');
+  await page.getByLabel('Passcode (optional)').fill('mango');
+  await page.getByRole('button', { name: 'Create link' }).click();
+  const url = (await page.locator('article .mono').textContent())!;
+  expect(url).toContain('/v/');
+
+  const recipient = await browser.newContext({ viewport: { width: 390, height: 760 }, isMobile: true });
+  const reader = await recipient.newPage();
+  reader.on('pageerror', (error) => errors.push(error.message));
+  await reader.goto(url);
+  await expect(reader.getByRole('heading', { name: 'Protected document' })).toBeVisible();
+  await reader.screenshot({ path: info.outputPath('gate.png') });
+  await reader.getByLabel('Passcode').fill('mango');
+  await reader.getByRole('button', { name: 'Open document' }).click();
+  await expect(reader.getByRole('img', { name: 'Page 1' })).toBeVisible();
+  await reader.waitForTimeout(4000);
+  await reader.screenshot({ path: info.outputPath('reader.png') });
+  await reader.getByRole('img', { name: 'Page 3' }).scrollIntoViewIfNeeded();
+  await reader.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await reader.waitForTimeout(8000);
+
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await page.getByRole('button', { name: 'Show views' }).click();
+  await expect(page.getByText(/Read [23] of 3 pages/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath('analytics.png'), fullPage: true });
+
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Revoke' }).click();
+  await expect(page.locator('article .tag')).toHaveText('revoked');
+
+  // The tab that is already open loses the document at its next report.
+  await expect(reader.getByRole('heading', { name: 'This link is no longer available.' })).toBeVisible({
+    timeout: 15_000,
+  });
+  await reader.reload();
+  await expect(reader.getByRole('heading', { name: 'This link is no longer available.' })).toBeVisible();
+  expect(errors).toEqual([]);
+  await recipient.close();
+});

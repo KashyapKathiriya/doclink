@@ -1,0 +1,81 @@
+import cookie from '@fastify/cookie';
+import helmet from '@fastify/helmet';
+import swagger from '@fastify/swagger';
+import Fastify from 'fastify';
+import {
+  hasZodFastifySchemaValidationErrors,
+  jsonSchemaTransform,
+  jsonSchemaTransformObject,
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
+import type { Config } from './config.js';
+import type { Db } from './db.js';
+import { ApiError } from './errors.js';
+import { authRoutes } from './routes/auth.js';
+import { documentRoutes } from './routes/documents.js';
+import { linkRoutes } from './routes/links.js';
+import { viewerRoutes } from './routes/viewer.js';
+
+export type Deps = { db: Db; config: Config };
+
+export async function buildApp({ db, config }: Deps, options: { logger?: boolean } = {}) {
+  const app = Fastify({
+    trustProxy: true,
+    // Link tokens are part of the URL, so logs name the route pattern instead.
+    logger: options.logger
+      ? { serializers: { req: (request) => ({ method: request.method, route: request.routeOptions?.url }) } }
+      : false,
+  }).withTypeProvider<ZodTypeProvider>();
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  await app.register(helmet);
+  await app.register(cookie);
+  await app.register(swagger, {
+    openapi: { info: { title: 'Sentleaf API', version: '1.0.0' } },
+    transform: jsonSchemaTransform,
+    transformObject: jsonSchemaTransformObject,
+  });
+
+  // Browsers send Origin on every cross-site write, so this blocks forged requests.
+  app.addHook('onRequest', async (request) => {
+    const { origin } = request.headers;
+    if (origin && origin !== config.webOrigin && !['GET', 'HEAD'].includes(request.method)) {
+      throw new ApiError(403, 'bad_origin', 'Request origin is not allowed.');
+    }
+  });
+
+  app.addHook('onSend', async (_request, reply) => {
+    reply.header('cache-control', 'no-store');
+  });
+
+  app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, request, reply) => {
+    if (error instanceof ApiError) {
+      return reply.status(error.statusCode).send({ code: error.code, message: error.message });
+    }
+    if (hasZodFastifySchemaValidationErrors(error)) {
+      const first = error.validation[0]!;
+      const field = first.instancePath.replace(/^\//, '');
+      return reply.status(400).send({ code: 'invalid', message: `${field}: ${first.message}` });
+    }
+    const status = error.statusCode ?? 500;
+    if (status >= 500) request.log.error(error);
+    return reply.status(status).send({
+      code: error.code ?? 'error',
+      message: status >= 500 ? 'Something went wrong.' : error.message,
+    });
+  });
+
+  app.get('/v1/health', { schema: { hide: true } }, async () => ({ ok: true }));
+
+  const deps = { db, config };
+  await app.register(authRoutes, { prefix: '/v1', ...deps });
+  await app.register(documentRoutes, { prefix: '/v1', ...deps });
+  await app.register(linkRoutes, { prefix: '/v1', ...deps });
+  await app.register(viewerRoutes, { prefix: '/v1', ...deps });
+
+  return app;
+}

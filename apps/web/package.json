@@ -1,0 +1,34 @@
+{
+  "name": "web",
+  "private": true,
+  "engines": { "node": "22.x" },
+  "type": "module",
+  "scripts": {
+    "predev": "node scripts/copy-pdfjs.mjs",
+    "dev": "next dev",
+    "prebuild": "node scripts/copy-pdfjs.mjs",
+    "build": "next build",
+    "start": "next start",
+    "gen": "openapi-typescript ../api/openapi.json -o lib/api/schema.d.ts",
+    "typecheck": "next typegen && tsc --noEmit",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/fira-code": "^6.0.0",
+    "@fontsource-variable/roboto": "^6.0.0",
+    "next": "^16.5.3",
+    "openapi-fetch": "^0.17.0",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "openapi-typescript": "^7.13.0",
+    "pdf-lib": "^1.17.1",
+    "typescript": "~5.9.3"
+  }
+}

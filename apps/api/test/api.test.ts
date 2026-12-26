@@ -1,0 +1,211 @@
+import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/build.js';
+import { loadConfig } from '../src/config.js';
+import { createDb, migrate } from '../src/db.js';
+
+const config = loadConfig({
+  DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgres://dev:dev@localhost:5432/sentleaf_test',
+  INVITE_CODE: 'let-me-in',
+  PART_BYTES: '1024',
+  MAX_FILE_BYTES: '20000',
+  MAX_USER_BYTES: '30000',
+});
+const db = createDb(config.databaseUrl);
+let app: Awaited<ReturnType<typeof buildApp>>;
+
+beforeAll(async () => {
+  await migrate(db);
+  app = await buildApp({ db, config });
+});
+beforeEach(() => db.query('TRUNCATE users, rate_limits CASCADE'));
+afterAll(async () => {
+  await app.close();
+  await db.end();
+});
+
+async function makePdf(pages = 3, withScript = false) {
+  const pdf = await PDFDocument.create();
+  for (let i = 1; i <= pages; i++) pdf.addPage().drawText(`Page ${i}. ${'words '.repeat(300)}`, { maxWidth: 500 });
+  if (withScript) {
+    const action = pdf.context.obj({ S: PDFName.of('JavaScript'), JS: PDFString.of('app.alert(1)') });
+    pdf.catalog.set(PDFName.of('OpenAction'), action);
+  }
+  return Buffer.from(await pdf.save());
+}
+
+async function signUp(email = 'sender@example.com') {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/v1/auth/signup',
+    payload: { email, password: 'a long password', inviteCode: 'let-me-in' },
+  });
+  expect(response.statusCode).toBe(201);
+  return { session: response.cookies[0]!.value };
+}
+type Cookies = Awaited<ReturnType<typeof signUp>>;
+
+async function upload(cookies: Cookies, bytes: Buffer) {
+  const created = await app.inject({
+    method: 'POST',
+    url: '/v1/documents',
+    cookies,
+    payload: { name: 'proposal.pdf', size: bytes.length },
+  });
+  if (created.statusCode !== 201) return created;
+  const { id, partSize } = created.json();
+  for (let i = 0; i * partSize < bytes.length; i++) {
+    const part = await app.inject({
+      method: 'PUT',
+      url: `/v1/documents/${id}/parts/${i}`,
+      cookies,
+      headers: { 'content-type': 'application/octet-stream' },
+      payload: bytes.subarray(i * partSize, (i + 1) * partSize),
+    });
+    expect(part.statusCode).toBe(204);
+  }
+  return app.inject({ method: 'POST', url: `/v1/documents/${id}/complete`, cookies });
+}
+
+async function share(extra: object = {}) {
+  const cookies = await signUp();
+  const bytes = await makePdf();
+  const document = (await upload(cookies, bytes)).json();
+  const link = (
+    await app.inject({
+      method: 'POST',
+      url: `/v1/documents/${document.id}/links`,
+      cookies,
+      payload: { label: 'Acme', ...extra },
+    })
+  ).json();
+  return { cookies, bytes, document, link };
+}
+
+const open = (token: string, payload: object = {}, cookies?: Cookies) =>
+  app.inject({ method: 'POST', url: `/v1/view/${token}/open`, payload, ...(cookies && { cookies }) });
+const file = (token: string, key: string) =>
+  app.inject({ url: `/v1/view/${token}/file`, headers: { 'x-view-key': key } });
+const progress = (token: string, key: string, pages: object[]) =>
+  app.inject({ method: 'POST', url: `/v1/view/${token}/progress`, headers: { 'x-view-key': key }, payload: { pages } });
+const views = async (linkId: string, cookies: Cookies) =>
+  (await app.inject({ url: `/v1/links/${linkId}/views`, cookies })).json().views;
+
+describe('accounts', () => {
+  it('needs the invite code', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/signup',
+      payload: { email: 'a@example.com', password: 'a long password', inviteCode: 'guess' },
+    });
+    expect(response.statusCode).toBe(403);
+  });
+
+  it('limits repeated logins', async () => {
+    const attempt = () =>
+      app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: 'a@example.com', password: 'x' } });
+    for (let i = 0; i < 10; i++) expect((await attempt()).statusCode).toBe(401);
+    expect((await attempt()).statusCode).toBe(429);
+  });
+
+  it('rejects writes from another origin', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/logout',
+      headers: { origin: 'https://evil.example' },
+    });
+    expect(response.statusCode).toBe(403);
+  });
+});
+
+describe('uploads', () => {
+  it('rejects files that are not PDFs', async () => {
+    const response = await upload(await signUp(), Buffer.from('MZ this is an executable'));
+    expect(response.statusCode).toBe(422);
+  });
+
+  it('rejects PDFs that carry scripts, and keeps nothing', async () => {
+    const response = await upload(await signUp(), await makePdf(1, true));
+    expect(response.json().message).toMatch(/scripts/);
+    expect((await db.query('SELECT count(*)::int AS n FROM document_parts')).rows[0].n).toBe(0);
+  });
+
+  it('enforces the file size limit and the account quota', async () => {
+    const cookies = await signUp();
+    const declare = (size: number) =>
+      app.inject({ method: 'POST', url: '/v1/documents', cookies, payload: { name: 'a.pdf', size } });
+    expect((await declare(20001)).json().code).toBe('too_large');
+    expect((await declare(20000)).statusCode).toBe(201);
+    expect((await declare(20000)).json().code).toBe('quota');
+  });
+
+  it('keeps documents private to their owner', async () => {
+    const { document, link } = await share();
+    const other = await signUp('other@example.com');
+    for (const url of [`/v1/documents/${document.id}`, `/v1/links/${link.id}/views`]) {
+      expect((await app.inject({ url, cookies: other })).statusCode).toBe(404);
+    }
+    const revoke = await app.inject({ method: 'POST', url: `/v1/links/${link.id}/revoke`, cookies: other });
+    expect(revoke.statusCode).toBe(404);
+  });
+});
+
+describe('viewing', () => {
+  it('serves the exact bytes and records pages read', async () => {
+    const { cookies, bytes, link } = await share();
+    const { viewKey } = (await open(link.token)).json();
+    expect((await file(link.token, viewKey)).rawPayload.equals(bytes)).toBe(true);
+
+    await db.query("UPDATE views SET started_at = now() - interval '2 minutes'");
+    await progress(link.token, viewKey, [{ page: 1, seconds: 30 }, { page: 2, seconds: 9000 }, { page: 99, seconds: 5 }]);
+    await progress(link.token, viewKey, [{ page: 1, seconds: 10 }]);
+
+    const [view] = await views(link.id, cookies);
+    expect(view.pages[0]).toEqual({ page: 1, seconds: 30 });
+    expect(view.pages[1].seconds).toBeLessThanOrEqual(126);
+    expect(view.pages).toHaveLength(2);
+  });
+
+  it('cuts off an open session as soon as the link is revoked', async () => {
+    const { cookies, link } = await share();
+    const { viewKey } = (await open(link.token)).json();
+    await app.inject({ method: 'POST', url: `/v1/links/${link.id}/revoke`, cookies });
+    expect((await file(link.token, viewKey)).statusCode).toBe(410);
+    expect((await progress(link.token, viewKey, [])).statusCode).toBe(410);
+    expect((await open(link.token)).statusCode).toBe(410);
+    const peek = await app.inject({ url: `/v1/view/${link.token}` });
+    expect(peek.body).not.toContain('proposal');
+  });
+
+  it('closes an expired link', async () => {
+    const { link } = await share({ expiresAt: new Date(Date.now() + 60_000).toISOString() });
+    expect((await open(link.token)).statusCode).toBe(200);
+    await db.query("UPDATE links SET expires_at = now() - interval '1 second'");
+    expect((await open(link.token)).statusCode).toBe(410);
+  });
+
+  it('asks for the passcode and hides the name until then', async () => {
+    const { link } = await share({ passcode: 'mango' });
+    expect((await app.inject({ url: `/v1/view/${link.token}` })).json().name).toBe('Protected document');
+    expect((await open(link.token, { passcode: 'apple' })).statusCode).toBe(403);
+    expect((await open(link.token, { passcode: 'mango' })).json().name).toBe('proposal.pdf');
+  });
+
+  it('will not serve the file without a key for that link', async () => {
+    const { link } = await share();
+    expect((await file(link.token, 'made-up')).statusCode).toBe(401);
+  });
+
+  it('does not count the sender previewing their own link', async () => {
+    const { cookies, link } = await share();
+    expect((await open(link.token, {}, cookies)).json().recorded).toBe(false);
+    expect(await views(link.id, cookies)).toHaveLength(0);
+  });
+
+  it('removes the bytes when the document is deleted', async () => {
+    const { cookies, document, link } = await share();
+    await app.inject({ method: 'DELETE', url: `/v1/documents/${document.id}`, cookies });
+    expect((await open(link.token)).statusCode).toBe(404);
+    expect((await db.query('SELECT count(*)::int AS n FROM document_parts')).rows[0].n).toBe(0);
+  });
+});
