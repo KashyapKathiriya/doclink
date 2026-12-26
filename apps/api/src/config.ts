@@ -10,7 +10,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     production,
     port: Number(env.PORT ?? 4000),
     webOrigin: env.WEB_ORIGIN ?? 'http://localhost:3000',
-    inviteCode: env.INVITE_CODE || null,
+    inviteCode: env.INVITE_CODE?.trim() || null,
     maxFileBytes: Number(env.MAX_FILE_BYTES ?? 15 * MB),
     maxUserBytes: Number(env.MAX_USER_BYTES ?? 50 * MB),
     // Below the 4.5 MB request body limit of serverless hosts.

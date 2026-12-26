@@ -124,6 +124,14 @@ describe('uploads', () => {
     expect(response.statusCode).toBe(422);
   });
 
+  it('says how to fix a locked PDF', async () => {
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    pdf.context.trailerInfo.Encrypt = pdf.context.register(pdf.context.obj({ Filter: PDFName.of('Standard') }));
+    const bytes = Buffer.from(await pdf.save({ useObjectStreams: false }));
+    expect((await upload(await signUp(), bytes)).json().message).toMatch(/Print it to a new PDF/);
+  });
+
   it('rejects PDFs that carry scripts, and keeps nothing', async () => {
     const response = await upload(await signUp(), await makePdf(1, true));
     expect(response.json().message).toMatch(/scripts/);

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDocument, PDFString, StandardFonts } from 'pdf-lib';
 
 async function samplePdf() {
   const pdf = await PDFDocument.create();
@@ -7,6 +7,13 @@ async function samplePdf() {
   for (let page = 1; page <= 3; page++) {
     pdf.addPage().drawText(`Project proposal, page ${page}`, { x: 60, y: 760, size: 24, font });
   }
+  const link = pdf.context.obj({
+    Type: 'Annot',
+    Subtype: 'Link',
+    Rect: [60, 750, 300, 790],
+    A: { Type: 'Action', S: 'URI', URI: PDFString.of('https://example.com/portfolio') },
+  });
+  pdf.getPage(0).node.addAnnot(pdf.context.register(link));
   return Buffer.from(await pdf.save());
 }
 
@@ -44,6 +51,8 @@ test('send a document, read it as the recipient, then revoke it', async ({ page,
   await reader.getByLabel('Passcode').fill('mango');
   await reader.getByRole('button', { name: 'Open document' }).click();
   await expect(reader.getByRole('img', { name: 'Page 1' })).toBeVisible();
+  // A link inside the PDF, such as a portfolio address on a résumé, stays clickable.
+  await expect(reader.getByRole('link', { name: 'https://example.com/portfolio' })).toBeVisible();
   await reader.waitForTimeout(4000);
   await reader.screenshot({ path: info.outputPath('reader.png') });
   await reader.getByRole('img', { name: 'Page 3' }).scrollIntoViewIfNeeded();

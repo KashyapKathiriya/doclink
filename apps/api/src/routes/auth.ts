@@ -17,7 +17,7 @@ export const authRoutes: FastifyPluginAsyncZod<Deps> = async (app, { db, config 
     '/auth/signup',
     {
       schema: {
-        body: z.object({ email, password: z.string().min(10).max(200), inviteCode: z.string().max(200) }),
+        body: z.object({ email, password: z.string().min(10).max(200), inviteCode: z.string().trim().max(200) }),
         response: { 201: User, ...errors },
       },
     },

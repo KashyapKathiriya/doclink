@@ -1,4 +1,11 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFObject, PDFStream } from 'pdf-lib';
+import {
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFObject,
+  PDFStream,
+} from 'pdf-lib';
 import { ApiError } from './errors.js';
 
 const ACTIVE_KEYS = ['JS', 'JavaScript', 'EmbeddedFiles', 'EF'];
@@ -27,8 +34,13 @@ export async function inspectPdf(bytes: Buffer, maxPages: number): Promise<numbe
     const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
     pages = pdf.getPageCount();
     active = pdf.context.enumerateIndirectObjects().some(([, object]) => hasActiveContent(object));
-  } catch {
-    throw reject('This PDF could not be read. Password-protected files are not supported.');
+  } catch (error) {
+    // Covers files that open without a password but restrict editing, as some banks and offices send.
+    // pdf-lib's error classes do not survive instanceof, so the message is what identifies this one.
+    if (error instanceof Error && error.message.includes('is encrypted')) {
+      throw reject('This PDF is locked with a password or editing limits. Print it to a new PDF and upload that copy.');
+    }
+    throw reject('This PDF could not be read. It may be damaged.');
   }
   if (active) throw reject('PDFs with scripts, attachments or launch actions are not accepted.');
   if (pages < 1 || pages > maxPages) throw reject(`A document can have 1 to ${maxPages} pages.`);
