@@ -1,4 +1,4 @@
-import '@fontsource-variable/roboto';
+import '@fontsource-variable/manrope';
 import '@fontsource-variable/fira-code';
 import './globals.css';
 import type { Metadata, Viewport } from 'next';

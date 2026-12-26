@@ -8,3 +8,4 @@ test-results/
 next-env.d.ts
 apps/web/public/pdfjs/
 test-results/
+apps/web/shots/

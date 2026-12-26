@@ -2,6 +2,7 @@
 
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { EyeIcon, FileIcon, Logo } from '@/components/Icons';
 import { Reader } from '@/components/Reader';
 import { api, unwrap } from '@/lib/api/client';
 
@@ -42,14 +43,6 @@ export default function ViewerPage() {
     }
   }
 
-  if (closed) {
-    return (
-      <main className="page narrow">
-        <h1>{closed}</h1>
-        <p className="muted">Ask the person who sent it for a new link.</p>
-      </main>
-    );
-  }
   if (opened) {
     return (
       <main>
@@ -58,31 +51,55 @@ export default function ViewerPage() {
       </main>
     );
   }
-  if (!peek) return <main className="page narrow muted">Loading</main>;
 
   return (
-    <main className="page narrow">
-      <h1>{peek.name}</h1>
-      <p className="muted">Shared by {peek.sender}</p>
-      <form onSubmit={open}>
-        {peek.needsPasscode && (
-          <label>
-            Passcode
-            <input name="passcode" type="password" autoComplete="off" required />
-          </label>
-        )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <p>
-          If you open this, the sender can see when you did, how long you spent on each page, and whether you used a
-          phone or a computer.
-        </p>
-        <button disabled={busy}>Open document</button>
-      </form>
-      <Footer token={token} />
+    <main className="shared">
+      <span className="brand">
+        <Logo />
+        Sentleaf
+      </span>
+      {closed ? (
+        <div className="card">
+          <h1>{closed}</h1>
+          <p className="muted">Ask the person who sent it for a new link.</p>
+        </div>
+      ) : !peek ? (
+        <p className="card muted">Loading</p>
+      ) : (
+        <>
+          <div className="card">
+            <span className="tile">
+              <FileIcon size={26} />
+            </span>
+            <h1>{peek.name}</h1>
+            <p className="muted">Shared by {peek.sender}</p>
+            <form onSubmit={open}>
+              {peek.needsPasscode && (
+                <label>
+                  Passcode
+                  <input name="passcode" type="password" autoComplete="off" required />
+                </label>
+              )}
+              {error && (
+                <p className="error" role="alert">
+                  {error}
+                </p>
+              )}
+              <p className="disclosure">
+                <EyeIcon size={18} />
+                <span>
+                  If you open this, the sender can see when you did, how long you spent on each page, and whether you
+                  used a phone or a computer.
+                </span>
+              </p>
+              <button className="wide" disabled={busy}>
+                Open document
+              </button>
+            </form>
+          </div>
+          <Footer token={token} />
+        </>
+      )}
     </main>
   );
 }
@@ -105,7 +122,7 @@ function Footer({ token }: { token: string }) {
   return (
     <footer className="notice">
       {state === 'idle' && (
-        <button className="plain" onClick={() => setState('writing')}>
+        <button className="quiet" onClick={() => setState('writing')}>
           Report this document
         </button>
       )}

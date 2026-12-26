@@ -15,7 +15,7 @@ test('send a document, read it as the recipient, then revoke it', async ({ page,
   page.on('pageerror', (error) => errors.push(error.message));
 
   await page.goto('/login');
-  await page.getByRole('button', { name: 'I have an invite code' }).click();
+  await page.getByRole('button', { name: 'I have an invite' }).click();
   await page.getByLabel('Email').fill(`sender-${Date.now()}@example.com`);
   await page.getByLabel('Password').fill('a long password');
   await page.getByLabel('Invite code').fill('e2e-invite');
@@ -52,11 +52,11 @@ test('send a document, read it as the recipient, then revoke it', async ({ page,
 
   await page.getByRole('button', { name: 'Refresh' }).click();
   await page.getByRole('button', { name: 'Show views' }).click();
-  await expect(page.getByText(/Read [23] of 3 pages/)).toBeVisible();
+  await expect(page.getByText(/[23] of 3 pages/)).toBeVisible();
   await page.screenshot({ path: info.outputPath('analytics.png'), fullPage: true });
 
-  page.on('dialog', (dialog) => dialog.accept());
-  await page.getByRole('button', { name: 'Revoke' }).click();
+  await page.getByRole('button', { name: 'Revoke', exact: true }).click();
+  await page.getByRole('button', { name: 'Yes, revoke' }).click();
   await expect(page.locator('article .tag')).toHaveText('revoked');
 
   // The tab that is already open loses the document at its next report.

@@ -1,8 +1,9 @@
 'use client';
 
+import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { Header } from '@/components/Header';
+import { Logo } from '@/components/Icons';
 import { api, unwrap } from '@/lib/api/client';
 
 export default function Login() {
@@ -32,11 +33,27 @@ export default function Login() {
     }
   }
 
+  const choose = (create: boolean) => () => {
+    setCreating(create);
+    setError('');
+  };
+
   return (
-    <main className="page">
-      <Header signedIn={false} />
-      <div className="narrow">
-        <h1>{creating ? 'Create an account' : 'Sign in'}</h1>
+    <main className="center">
+      <NextLink href="/" className="brand">
+        <Logo />
+        Sentleaf
+      </NextLink>
+      <div className="card">
+        <h1 className="sr-only">{creating ? 'Create an account' : 'Sign in'}</h1>
+        <div className="tabs">
+          <button type="button" aria-pressed={!creating} onClick={choose(false)}>
+            Sign in
+          </button>
+          <button type="button" aria-pressed={creating} onClick={choose(true)}>
+            I have an invite
+          </button>
+        </div>
         <form onSubmit={submit}>
           <label>
             Email
@@ -49,6 +66,7 @@ export default function Login() {
               type="password"
               autoComplete={creating ? 'new-password' : 'current-password'}
               minLength={creating ? 10 : undefined}
+              placeholder={creating ? 'At least 10 characters' : undefined}
               required
             />
           </label>
@@ -63,19 +81,10 @@ export default function Login() {
               {error}
             </p>
           )}
-          <button disabled={busy}>{creating ? 'Create account' : 'Sign in'}</button>
-        </form>
-        <p>
-          <button
-            className="plain"
-            onClick={() => {
-              setCreating(!creating);
-              setError('');
-            }}
-          >
-            {creating ? 'I already have an account' : 'I have an invite code'}
+          <button className="wide" disabled={busy}>
+            {creating ? 'Create account' : 'Continue'}
           </button>
-        </p>
+        </form>
       </div>
     </main>
   );

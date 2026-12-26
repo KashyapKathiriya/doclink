@@ -2,20 +2,25 @@
 
 import { useEffect, useState } from 'react';
 import { api, unwrap, type Link, type View } from '@/lib/api/client';
-import { formatDate, formatSeconds, plural } from '@/lib/format';
+import { formatDate, plural } from '@/lib/format';
+import { Confirm } from './Confirm';
+import { ViewReport } from './ViewReport';
 
 export function LinkCard({ link, onChange }: { link: Link; onChange: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
-  const [views, setViews] = useState<{ pageCount: number; views: View[] }>();
+  const [report, setReport] = useState<{ pageCount: number; views: View[] }>();
   const [copied, setCopied] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState('');
   const url = typeof window === 'undefined' ? '' : `${window.location.origin}/v/${link.token}`;
   const path = { id: link.id };
+  const active = link.status === 'active';
+
   // Fetched when opened, and again when a refresh shows new activity.
   useEffect(() => {
     if (!open) return;
     unwrap(api.GET('/v1/links/{id}/views', { params: { path: { id: link.id } } })).then(
-      setViews,
+      setReport,
       (cause: Error) => setError(cause.message),
     );
   }, [open, link.id, link.lastViewedAt]);
@@ -38,12 +43,12 @@ export function LinkCard({ link, onChange }: { link: Link; onChange: () => Promi
 
   const revoke = () =>
     run(async () => {
-      if (!window.confirm(`Revoke the link for ${link.label}? This cannot be undone.`)) return;
+      setConfirming(false);
       await unwrap(api.POST('/v1/links/{id}/revoke', { params: { path } }));
       await onChange();
     });
 
-  const expireNowPlus = (days: number | null) =>
+  const changeExpiry = (days: number | null) =>
     run(async () => {
       const expiresAt = days === null ? null : new Date(Date.now() + days * 86_400_000).toISOString();
       await unwrap(api.PATCH('/v1/links/{id}', { params: { path }, body: { expiresAt } }));
@@ -53,20 +58,30 @@ export function LinkCard({ link, onChange }: { link: Link; onChange: () => Promi
   return (
     <article className="card">
       <div className="row">
-        <strong>{link.label}</strong>
+        <h2>{link.label}</h2>
         <span className={`tag ${link.status}`}>{link.status}</span>
       </div>
-      <p className="mono">{url}</p>
-      <p className="muted">
-        {link.viewCount
-          ? `${plural(link.viewCount, 'view')}, last on ${formatDate(link.lastViewedAt!)}.`
-          : 'Not opened yet.'}{' '}
-        {link.expiresAt ? `Expires ${formatDate(link.expiresAt)}.` : 'No expiry.'}
-        {link.hasPasscode && ' Passcode required.'}
-        {link.allowDownload && ' Download button shown.'}
-      </p>
-      <div className="actions">
-        {link.status === 'active' && <button onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button>}
+      <div className="url">
+        <span className="mono" title={url}>
+          {url.replace(/^https?:\/\//, '')}
+        </span>
+        {active && (
+          <button onClick={copy} aria-live="polite">
+            {copied ? 'Copied' : 'Copy link'}
+          </button>
+        )}
+      </div>
+      <ul className="chips">
+        <li>
+          {link.viewCount
+            ? `${plural(link.viewCount, 'view')}, last ${formatDate(link.lastViewedAt!)}`
+            : 'Not opened yet'}
+        </li>
+        <li>{link.expiresAt ? `Expires ${formatDate(link.expiresAt)}` : 'No expiry'}</li>
+        {link.hasPasscode && <li>Passcode</li>}
+        {link.allowDownload && <li>Download allowed</li>}
+      </ul>
+      <div className="actions foot">
         {link.viewCount > 0 && (
           <button className="plain" onClick={() => setOpen(!open)} aria-expanded={open}>
             {open ? 'Hide views' : 'Show views'}
@@ -76,9 +91,8 @@ export function LinkCard({ link, onChange }: { link: Link; onChange: () => Promi
           <>
             <select
               aria-label={`Change expiry for ${link.label}`}
-              style={{ width: 'auto' }}
               value=""
-              onChange={(event) => expireNowPlus(event.target.value === 'never' ? null : Number(event.target.value))}
+              onChange={(event) => changeExpiry(event.target.value === 'never' ? null : Number(event.target.value))}
             >
               <option value="" disabled>
                 Change expiry
@@ -88,49 +102,26 @@ export function LinkCard({ link, onChange }: { link: Link; onChange: () => Promi
               <option value="30">In 30 days</option>
               <option value="never">Never</option>
             </select>
-            <button className="danger" onClick={revoke}>
+            <button className="danger push" onClick={() => setConfirming(true)}>
               Revoke
             </button>
           </>
         )}
       </div>
+      {confirming && (
+        <Confirm
+          question="Revoke this link? This cannot be undone."
+          action="Yes, revoke"
+          onConfirm={revoke}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      {open && views?.views.map((view) => <ViewSummary key={view.id} view={view} pageCount={views.pageCount} />)}
+      {open && report && <ViewReport {...report} />}
     </article>
-  );
-}
-
-function ViewSummary({ view, pageCount }: { view: View; pageCount: number }) {
-  const seconds = new Map(view.pages.map((page) => [page.page, page.seconds]));
-  const longest = Math.max(1, ...seconds.values());
-  const total = view.pages.reduce((sum, page) => sum + page.seconds, 0);
-  return (
-    <section>
-      <p>
-        {formatDate(view.startedAt)}
-        <span className="muted">
-          {' '}
-          on a {view.device.toLowerCase()}. Read {seconds.size} of {plural(pageCount, 'page')} in {formatSeconds(total)}.
-        </span>
-      </p>
-      <ul className="pages">
-        {Array.from({ length: pageCount }, (_, index) => {
-          const time = seconds.get(index + 1) ?? 0;
-          return (
-            <li key={index}>
-              <span>Page {index + 1}</span>
-              <span className="track">
-                <span className="fill" style={{ width: `${(time / longest) * 100}%` }} />
-              </span>
-              <span className="time">{time ? formatSeconds(time) : '-'}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
   );
 }

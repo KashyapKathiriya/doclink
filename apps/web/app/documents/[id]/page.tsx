@@ -1,8 +1,11 @@
 'use client';
 
+import NextLink from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useState, type FormEvent } from 'react';
+import { Confirm } from '@/components/Confirm';
 import { Header } from '@/components/Header';
+import { FileIcon } from '@/components/Icons';
 import { LinkCard } from '@/components/LinkCard';
 import { useLoad } from '@/components/useLoad';
 import { api, unwrap } from '@/lib/api/client';
@@ -14,6 +17,7 @@ export default function DocumentPage() {
   const load = useCallback(() => unwrap(api.GET('/v1/documents/{id}', { params: { path: { id } } })), [id]);
   const { data, error, reload } = useLoad(load);
   const [formError, setFormError] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   async function createLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,68 +45,95 @@ export default function DocumentPage() {
   }
 
   async function remove() {
-    if (!window.confirm('Delete this document, its links and its view history?')) return;
-    await unwrap(api.DELETE('/v1/documents/{id}', { params: { path: { id } } }));
-    router.push('/documents');
+    try {
+      await unwrap(api.DELETE('/v1/documents/{id}', { params: { path: { id } } }));
+      router.push('/documents');
+    } catch (cause) {
+      setFormError((cause as Error).message);
+    }
   }
 
   return (
     <main className="page">
       <Header />
+      <NextLink href="/documents" className="back">
+        All documents
+      </NextLink>
       {error && <p className="error">{error}</p>}
+      {!data && !error && <p className="muted">Loading</p>}
       {data && (
         <>
-          <h1>{data.name}</h1>
-          <p className="muted">
-            {plural(data.pageCount, 'page')}, {formatSize(data.size)}
-          </p>
-
-          <h2>New link</h2>
-          <form className="card" onSubmit={createLink}>
-            <label>
-              Who is it for?
-              <input name="label" placeholder="Acme hiring team" maxLength={100} required />
-            </label>
-            <label>
-              Passcode (optional)
-              <input name="passcode" minLength={4} maxLength={100} autoComplete="off" />
-            </label>
-            <label>
-              Expires
-              <select name="days" defaultValue="30">
-                <option value="1">In 1 day</option>
-                <option value="7">In 7 days</option>
-                <option value="30">In 30 days</option>
-                <option value="0">Never</option>
-              </select>
-            </label>
-            <label className="check">
-              <input name="allowDownload" type="checkbox" /> Show a download button
-            </label>
-            {formError && (
-              <p className="error" role="alert">
-                {formError}
+          <div className="title">
+            <span className="tile">
+              <FileIcon />
+            </span>
+            <div>
+              <h1>{data.name}</h1>
+              <p className="muted">
+                {plural(data.pageCount, 'page')}, {formatSize(data.size)}
               </p>
-            )}
-            <button>Create link</button>
-          </form>
-
-          <div className="row">
-            <h2>Links</h2>
-            <button className="plain" onClick={reload}>
-              Refresh
-            </button>
+            </div>
           </div>
-          {data.links.length === 0 && <p className="muted">No links yet. Make one for each person you send this to.</p>}
-          {data.links.map((link) => (
-            <LinkCard key={link.id} link={link} onChange={reload} />
-          ))}
 
-          <p style={{ marginTop: 32 }}>
-            <button className="danger" onClick={remove}>
-              Delete document
-            </button>
-          </p>
+          <div className={data.links.length ? 'split has-links' : 'split'}>
+            <aside className="stack">
+              <form className="card" onSubmit={createLink}>
+                <h2>New link</h2>
+                <label>
+                  Who is it for?
+                  <input name="label" placeholder="Acme hiring team" maxLength={100} required />
+                </label>
+                <label>
+                  Passcode (optional)
+                  <input name="passcode" minLength={4} maxLength={100} autoComplete="off" />
+                </label>
+                <label>
+                  Expires
+                  <select name="days" defaultValue="30">
+                    <option value="1">In 1 day</option>
+                    <option value="7">In 7 days</option>
+                    <option value="30">In 30 days</option>
+                    <option value="0">Never</option>
+                  </select>
+                </label>
+                <label className="check">
+                  <input name="allowDownload" type="checkbox" /> Show a download button
+                </label>
+                {formError && (
+                  <p className="error" role="alert">
+                    {formError}
+                  </p>
+                )}
+                <button className="wide">Create link</button>
+              </form>
+              <button className="danger" onClick={() => setDeleting(true)}>
+                Delete document
+              </button>
+              {deleting && (
+                <Confirm
+                  question="Delete the file, its links and history?"
+                  action="Yes, delete"
+                  onConfirm={remove}
+                  onCancel={() => setDeleting(false)}
+                />
+              )}
+            </aside>
+
+            <section className="main stack">
+              <div className="row">
+                <h2>Links</h2>
+                <button className="plain" onClick={reload}>
+                  Refresh
+                </button>
+              </div>
+              {data.links.length === 0 && (
+                <p className="empty">No links yet. Make one for each person you send this to.</p>
+              )}
+              {data.links.map((link) => (
+                <LinkCard key={link.id} link={link} onChange={reload} />
+              ))}
+            </section>
+          </div>
         </>
       )}
     </main>

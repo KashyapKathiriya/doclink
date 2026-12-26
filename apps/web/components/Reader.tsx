@@ -2,7 +2,8 @@
 
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { useEffect, useRef, useState } from 'react';
-import { useReadingTime } from './useReadingTime';
+import { Logo } from './Icons';
+import { mainPage, useReadingTime } from './useReadingTime';
 
 type Props = {
   token: string;
@@ -17,7 +18,17 @@ export function Reader({ token, viewKey, name, allowDownload, recorded, onClosed
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
   const [download, setDownload] = useState('');
   const [error, setError] = useState('');
+  const [current, setCurrent] = useState(1);
   useReadingTime(token, viewKey, onClosed);
+
+  useEffect(() => {
+    const update = () => {
+      const page = mainPage();
+      if (page) setCurrent(page);
+    };
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,13 +70,24 @@ export function Reader({ token, viewKey, name, allowDownload, recorded, onClosed
 
   return (
     <>
-      <header className="reader-head row">
-        <strong style={{ overflowWrap: 'anywhere' }}>{name}</strong>
-        {download && (
-          <a className="button plain" href={download} download={name}>
-            Download
-          </a>
-        )}
+      <header className="reader-head">
+        <div className="inner">
+          <Logo />
+          <strong>{name}</strong>
+          {pdf && (
+            <span className="mono muted">
+              {current} / {pdf.numPages}
+            </span>
+          )}
+          {download && (
+            <a className="button plain" href={download} download={name}>
+              Download
+            </a>
+          )}
+        </div>
+        <div className="meter">
+          <span style={{ width: pdf ? `${(current / pdf.numPages) * 100}%` : 0 }} />
+        </div>
       </header>
       {!recorded && <p className="notice muted">You are signed in as the sender, so this view is not counted.</p>}
       <div className="sheets">

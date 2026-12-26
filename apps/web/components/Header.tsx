@@ -3,8 +3,9 @@
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api/client';
+import { Logo } from './Icons';
 
-export function Header({ signedIn = true }: { signedIn?: boolean }) {
+export function Header() {
   const router = useRouter();
   async function signOut() {
     await api.POST('/v1/auth/logout');
@@ -12,14 +13,13 @@ export function Header({ signedIn = true }: { signedIn?: boolean }) {
   }
   return (
     <header className="bar">
-      <NextLink href={signedIn ? '/documents' : '/'} className="brand">
-        sentleaf
+      <NextLink href="/documents" className="brand">
+        <Logo />
+        Sentleaf
       </NextLink>
-      {signedIn && (
-        <button className="plain" onClick={signOut}>
-          Sign out
-        </button>
-      )}
+      <button className="plain" onClick={signOut}>
+        Sign out
+      </button>
     </header>
   );
 }

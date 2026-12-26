@@ -9,7 +9,8 @@ export default defineConfig({
   use: { baseURL: 'http://localhost:3100' },
   webServer: [
     {
-      command: 'pnpm --filter api migrate && pnpm --filter api start',
+      // Rate limit counters from earlier runs are cleared so that repeat runs can sign up.
+      command: 'pnpm --filter api migrate && psql "$DATABASE_URL" -qc "TRUNCATE rate_limits" && pnpm --filter api start',
       url: 'http://localhost:4100/v1/health',
       env,
     },

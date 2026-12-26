@@ -35,30 +35,32 @@ pnpm test                 # API tests against a real database
 pnpm --filter web e2e     # upload, share, read and revoke in a browser
 ```
 
+`SHOTS=1 pnpm --filter web e2e shots` saves every screen, desktop and phone, light and dark, to `apps/web/shots` and fails if any is wider than the window.
+
 Set `TEST_DATABASE_URL` if your database is not at `postgres://dev:dev@localhost:5432/sentleaf_test`. The API tests empty the tables in that database.
 
 After changing an API route, run `pnpm gen` and commit the new spec and types. CI fails if they are out of date.
 
 ## Deploy
 
-Two Vercel projects from this repository and one Neon database, all on free plans.
+Two Vercel projects from this repository and one Neon database, all on free plans. These steps have not been run against a live account yet.
 
-API project, root directory `apps/api`:
+1. **Database.** At [neon.com](https://neon.com), create a project and copy its pooled connection string (the host name contains `-pooler`).
+2. **Invite code.** Make a long random string, for example with `openssl rand -base64 24`. You will type it once to create your account.
+3. **API.** At [vercel.com/new](https://vercel.com/new), import the repository. Set the root directory to `apps/api`. Under build settings, set the build command to `pnpm migrate`, which creates the tables. Add the variables below, using `http://localhost:3000` for `WEB_ORIGIN` for now, and deploy.
+4. **Check it.** Open `/v1/health` on the API's address. It should show `{"ok":true}`.
+5. **Web.** Import the same repository again as a second project with the root directory `apps/web`. Set `API_URL` and deploy.
+6. **Connect them.** In the API project, change `WEB_ORIGIN` to the web app's address and redeploy. Until then, signing in fails with "Request origin is not allowed".
+7. **First account.** On the web app, choose "I have an invite" and use your invite code.
 
-| Setting | Value |
-| --- | --- |
-| Build command | `pnpm migrate` |
-| `DATABASE_URL` | Neon's pooled connection string |
-| `WEB_ORIGIN` | the web app's address, with no trailing slash |
-| `INVITE_CODE` | a long random string |
+| Project | Variable | Value |
+| --- | --- | --- |
+| API | `DATABASE_URL` | Neon's pooled connection string |
+| API | `WEB_ORIGIN` | the web app's address, with no trailing slash |
+| API | `INVITE_CODE` | the string from step 2 |
+| Web | `API_URL` | the API's address, with no trailing slash |
 
-Web project, root directory `apps/web`:
-
-| Setting | Value |
-| --- | --- |
-| `API_URL` | the API project's address, with no trailing slash |
-
-`API_URL` is read at build time, so redeploy the web app after changing it.
+`API_URL` is read at build time, so redeploy the web app after changing it. Use the web app's production address for `WEB_ORIGIN`; preview deployments have other addresses and cannot sign in.
 
 ## Reports
 
