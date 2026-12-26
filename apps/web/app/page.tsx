@@ -35,14 +35,22 @@ export default function Home() {
             Readers are told that opening is recorded. No IP addresses or tracking cookies are stored for them.
           </p>
         </div>
-        <figure className="card example" style={{ margin: 0 }}>
+        <div className="showcase">
+          <div className="paper" aria-hidden="true">
+            <b />
+            {Array.from({ length: 11 }, (_, line) => (
+              <i key={line} />
+            ))}
+          </div>
+          <figure className="card example">
           <figcaption className="row">
             <strong>Priya at Northwind</strong>
             <span className="tag plain-case">Example report</span>
           </figcaption>
           <p className="muted">Opened twice. Most time on page 3.</p>
           <PageBars seconds={[48, 71, 164, 22]} />
-        </figure>
+          </figure>
+        </div>
       </section>
 
       <ol className="steps">

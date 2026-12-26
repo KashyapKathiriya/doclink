@@ -1,12 +1,15 @@
 'use client';
 
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { useEffect, useState } from 'react';
 import { api, unwrap, type Link, type View } from '@/lib/api/client';
 import { formatDate, plural } from '@/lib/format';
 import { Confirm } from './Confirm';
 import { ViewReport } from './ViewReport';
 
-export function LinkCard({ link, onChange }: { link: Link; onChange: () => Promise<void> }) {
+type Props = { link: Link; pdf?: PDFDocumentProxy; onChange: () => Promise<void> };
+
+export function LinkCard({ link, pdf, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const [report, setReport] = useState<{ pageCount: number; views: View[] }>();
   const [copied, setCopied] = useState(false);
@@ -121,7 +124,7 @@ export function LinkCard({ link, onChange }: { link: Link; onChange: () => Promi
           {error}
         </p>
       )}
-      {open && report && <ViewReport {...report} />}
+      {open && report && <ViewReport {...report} pdf={pdf} />}
     </article>
   );
 }

@@ -1,10 +1,14 @@
 import type { View } from '@/lib/api/client';
 import { formatDate, formatSeconds, plural } from '@/lib/format';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { PageBars } from './PageBars';
+import { Sheet } from './pdf';
 
 const timeSpent = (view: View) => view.pages.reduce((sum, page) => sum + page.seconds, 0);
 
-export function ViewReport({ pageCount, views }: { pageCount: number; views: View[] }) {
+type Props = { pageCount: number; views: View[]; pdf?: PDFDocumentProxy };
+
+export function ViewReport({ pageCount, views, pdf }: Props) {
   const seconds = Array<number>(pageCount).fill(0);
   for (const view of views) for (const { page, seconds: time } of view.pages) seconds[page - 1]! += time;
   const total = seconds.reduce((sum, time) => sum + time, 0);
@@ -26,7 +30,7 @@ export function ViewReport({ pageCount, views }: { pageCount: number; views: Vie
           <dd>{total ? `Page ${top}` : '-'}</dd>
         </div>
       </dl>
-      <PageBars seconds={seconds} />
+      {pdf ? <Thumbnails pdf={pdf} seconds={seconds} /> : <PageBars seconds={seconds} />}
       <ul className="visits">
         {views.map((view) => (
           <li key={view.id}>
@@ -40,5 +44,26 @@ export function ViewReport({ pageCount, views }: { pageCount: number; views: Vie
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Each page as it looks, with its share of the reading time underneath. */
+function Thumbnails({ pdf, seconds }: { pdf: PDFDocumentProxy; seconds: number[] }) {
+  const longest = Math.max(1, ...seconds);
+  return (
+    <ul className="thumbs">
+      {seconds.map((time, index) => (
+        <li key={index} className={time === longest ? 'top' : undefined}>
+          <Sheet pdf={pdf} number={index + 1} />
+          <span className="track">
+            <span className="fill" style={{ width: `${(time / longest) * 100}%` }} />
+          </span>
+          <span className="caption">
+            <span>Page {index + 1}</span>
+            <span className="mono">{time ? formatSeconds(time) : '-'}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

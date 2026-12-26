@@ -7,7 +7,7 @@ import { inspectPdf } from '../pdf.js';
 import { listDocuments, listLinks } from '../queries.js';
 import { limit } from '../rateLimit.js';
 import { DocumentDetail, DocumentSummary, errors, Id, NoContent } from '../schemas.js';
-import { putPart, readAll } from '../storage.js';
+import { putPart, readAll, readStream } from '../storage.js';
 
 export const documentRoutes: FastifyPluginAsyncZod<Deps> = async (app, { db, config }) => {
   app.addContentTypeParser(
@@ -133,6 +133,18 @@ export const documentRoutes: FastifyPluginAsyncZod<Deps> = async (app, { db, con
       return { ...document, links: await listLinks(db, document.id) };
     },
   );
+
+  // The owner's own copy, used to draw page thumbnails beside reading times.
+  app.get('/documents/:id/file', { schema: { params: Id } }, async (request, reply) => {
+    const user = await requireUser(db, request);
+    const { rows } = await db.query<{ size: number }>(
+      'SELECT size FROM documents WHERE id = $1 AND owner_id = $2 AND ready',
+      [request.params.id, user.id],
+    );
+    if (!rows[0]) throw notFound();
+    reply.header('content-type', 'application/pdf').header('content-length', rows[0].size);
+    return reply.send(readStream(db, request.params.id, async () => true));
+  });
 
   app.delete(
     '/documents/:id',

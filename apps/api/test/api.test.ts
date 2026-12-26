@@ -140,9 +140,12 @@ describe('uploads', () => {
   });
 
   it('keeps documents private to their owner', async () => {
-    const { document, link } = await share();
+    const { cookies, bytes, document, link } = await share();
+    const own = await app.inject({ url: `/v1/documents/${document.id}/file`, cookies });
+    expect(own.rawPayload.equals(bytes)).toBe(true);
     const other = await signUp('other@example.com');
-    for (const url of [`/v1/documents/${document.id}`, `/v1/links/${link.id}/views`]) {
+    const paths = [`documents/${document.id}`, `documents/${document.id}/file`, `links/${link.id}/views`];
+    for (const url of paths.map((path) => `/v1/${path}`)) {
       expect((await app.inject({ url, cookies: other })).statusCode).toBe(404);
     }
     const revoke = await app.inject({ method: 'POST', url: `/v1/links/${link.id}/revoke`, cookies: other });

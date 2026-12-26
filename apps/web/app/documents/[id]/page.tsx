@@ -8,6 +8,7 @@ import { Header } from '@/components/Header';
 import { FileIcon } from '@/components/Icons';
 import { LinkCard } from '@/components/LinkCard';
 import { useLoad } from '@/components/useLoad';
+import { useOwnPdf } from '@/components/usePdf';
 import { api, unwrap } from '@/lib/api/client';
 import { formatSize, plural } from '@/lib/format';
 
@@ -18,6 +19,7 @@ export default function DocumentPage() {
   const { data, error, reload } = useLoad(load);
   const [formError, setFormError] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const pdf = useOwnPdf(id);
 
   async function createLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -60,7 +62,7 @@ export default function DocumentPage() {
         All documents
       </NextLink>
       {error && <p className="error">{error}</p>}
-      {!data && !error && <p className="muted">Loading</p>}
+      {!data && !error && <div className="card skeleton" style={{ height: 220 }} aria-label="Loading" />}
       {data && (
         <>
           <div className="title">
@@ -130,7 +132,7 @@ export default function DocumentPage() {
                 <p className="empty">No links yet. Make one for each person you send this to.</p>
               )}
               {data.links.map((link) => (
-                <LinkCard key={link.id} link={link} onChange={reload} />
+                <LinkCard key={link.id} link={link} pdf={pdf} onChange={reload} />
               ))}
             </section>
           </div>

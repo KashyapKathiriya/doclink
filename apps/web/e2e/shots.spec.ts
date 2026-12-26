@@ -67,6 +67,8 @@ for (const device of [
       await sender.reload();
       await sender.getByRole('button', { name: 'Show views' }).click();
       await sender.getByText(/of 3 pages/).waitFor();
+      await sender.locator('.thumbs canvas').first().waitFor();
+      await sender.waitForTimeout(1500);
       await shot(sender, '6-document');
       await sender.goto('/documents');
       await sender.getByText('Website rebuild proposal.pdf').waitFor();

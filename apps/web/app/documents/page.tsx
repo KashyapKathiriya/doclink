@@ -85,7 +85,7 @@ export default function Documents() {
           </p>
         )}
         {error && <p className="error">{error}</p>}
-        {!data && !error && <p className="muted">Loading</p>}
+        {!data && !error && <div className="card skeleton" style={{ height: 76 }} aria-label="Loading" />}
         {data?.length === 0 && <p className="muted">No documents yet. Your uploads will be listed here.</p>}
         <ul className="docs">
           {data?.map((document) => (
