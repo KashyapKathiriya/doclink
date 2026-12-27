@@ -28,7 +28,7 @@ test('send a document, read it as the recipient, then revoke it', async ({ page,
   await page.getByLabel('Password').fill('a long password');
   await page.getByLabel('Invite code').fill('e2e-invite');
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByRole('heading', { name: 'Your documents' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What are you sending?' })).toBeVisible();
 
   await page.locator('input[type=file]').setInputFiles({
     name: 'proposal.pdf',
