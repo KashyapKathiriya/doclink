@@ -2,14 +2,27 @@
 
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
-import { api, unwrap } from '@/lib/api/client';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useAction } from '@/components/useAction';
+import { api, RequestError, unwrap } from '@/lib/api/client';
+
+/** Only paths on this site, so a link cannot send someone elsewhere after signing in. */
+function destination() {
+  const next = new URLSearchParams(window.location.search).get('next');
+  return next && /^\/(?![/\\])/.test(next) ? next : '/documents';
+}
 
 export default function Login() {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
-  const [error, setError] = useState('');
+  const [show, setShow] = useState(false);
+  const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
+  const action = useAction();
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('new')) setCreating(true);
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -17,23 +30,27 @@ export default function Login() {
     const field = (name: string) => String(form.get(name));
     const credentials = { email: field('email'), password: field('password') };
     setBusy(true);
-    setError('');
-    try {
-      if (creating) {
-        const body = { ...credentials, name: field('name'), inviteCode: field('inviteCode') };
-        await unwrap(api.POST('/v1/auth/signup', { body }));
-      } else {
-        await unwrap(api.POST('/v1/auth/login', { body: credentials }));
+    setFailure('');
+    // Not `useAction`'s error handling: here a 401 means a wrong password, not a lapsed session.
+    await action.run(async () => {
+      try {
+        if (creating) {
+          const body = { ...credentials, name: field('name'), inviteCode: field('inviteCode') };
+          await unwrap(api.POST('/v1/auth/signup', { body }));
+        } else {
+          await unwrap(api.POST('/v1/auth/login', { body: credentials }));
+        }
+        router.push(destination());
+      } catch (cause) {
+        setFailure(cause instanceof RequestError ? cause.message : 'Something went wrong.');
+        setBusy(false);
       }
-      router.push('/documents');
-    } catch (cause) {
-      setError((cause as Error).message);
-      setBusy(false);
-    }
+    });
   }
 
   return (
     <main className="narrow">
+      <title>{creating ? 'Create your account · Sentleaf' : 'Sign in · Sentleaf'}</title>
       <NextLink href="/" className="wordmark">
         Sentleaf
       </NextLink>
@@ -49,26 +66,32 @@ export default function Login() {
           Email
           <input name="email" type="email" autoComplete="email" required />
         </label>
-        <label>
-          Password
-          <input
-            name="password"
-            type="password"
-            autoComplete={creating ? 'new-password' : 'current-password'}
-            minLength={creating ? 10 : undefined}
-            placeholder={creating ? 'At least 10 characters' : undefined}
-            required
-          />
-        </label>
+        <div className="field">
+          <label htmlFor="password">Password</label>
+          <span className="reveal">
+            <input
+              id="password"
+              name="password"
+              type={show ? 'text' : 'password'}
+              autoComplete={creating ? 'new-password' : 'current-password'}
+              minLength={creating ? 10 : undefined}
+              placeholder={creating ? 'At least 10 characters' : undefined}
+              required
+            />
+            <button type="button" className="text" aria-pressed={show} onClick={() => setShow(!show)}>
+              Show
+            </button>
+          </span>
+        </div>
         {creating && (
           <label>
             Invite code
-            <input name="inviteCode" required />
+            <input name="inviteCode" autoCapitalize="none" required />
           </label>
         )}
-        {error && (
+        {failure && (
           <p className="error" role="alert">
-            {error}
+            {failure}
           </p>
         )}
         <button className="wide" disabled={busy}>
@@ -80,7 +103,7 @@ export default function Login() {
           className="text"
           onClick={() => {
             setCreating(!creating);
-            setError('');
+            setFailure('');
           }}
         >
           {creating ? 'I already have an account' : 'I have an invite'}

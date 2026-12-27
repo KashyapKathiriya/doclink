@@ -1,8 +1,9 @@
+import { deflateSync } from 'node:zlib';
+import { createEngine } from '@sentleaf/engine';
 import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/build.js';
 import { loadConfig } from '../src/config.js';
-import { createDb, migrate } from '../src/db.js';
 
 const config = loadConfig({
   DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgres://dev:dev@localhost:5432/sentleaf_test',
@@ -11,17 +12,18 @@ const config = loadConfig({
   MAX_FILE_BYTES: '20000',
   MAX_USER_BYTES: '30000',
 });
-const db = createDb(config.databaseUrl);
+const engine = createEngine(config.engine);
+const { db } = engine;
 let app: Awaited<ReturnType<typeof buildApp>>;
 
 beforeAll(async () => {
-  await migrate(db);
-  app = await buildApp({ db, config });
+  await engine.migrate();
+  app = await buildApp({ engine, config });
 });
 beforeEach(() => db.query('TRUNCATE users, rate_limits CASCADE'));
 afterAll(async () => {
   await app.close();
-  await db.end();
+  await engine.close();
 });
 
 async function makePdf(pages = 3, withScript = false) {
@@ -198,7 +200,7 @@ describe('viewing', () => {
   it('asks for the passcode and hides the name until then', async () => {
     const { link } = await share({ passcode: 'mango' });
     const peek = (await app.inject({ url: `/v1/view/${link.token}` })).json();
-    expect(peek).toMatchObject({ name: 'Protected document', pageCount: null, senderName: 'Maya' });
+    expect(peek).toMatchObject({ name: '', pageCount: null, senderName: 'Maya' });
     expect((await open(link.token, { passcode: 'apple' })).statusCode).toBe(403);
     expect((await open(link.token, { passcode: 'mango' })).json().name).toBe('proposal.pdf');
   });
@@ -221,3 +223,90 @@ describe('viewing', () => {
     expect((await db.query('SELECT count(*)::int AS n FROM document_parts')).rows[0].n).toBe(0);
   });
 });
+
+describe('hardening', () => {
+  it('counts a reload as the same visit, and only advances "last seen" while reading', async () => {
+    const { cookies, link } = await share({ passcode: 'mango' });
+    const { viewKey } = (await open(link.token, { passcode: 'mango' })).json();
+    const again = await open(link.token, { resume: viewKey });
+    expect(again.json().viewKey).toBe(viewKey);
+    expect(await views(link.id, cookies)).toHaveLength(1);
+    await progress(link.token, viewKey, [{ page: 1, seconds: 3 }]);
+    await db.query("UPDATE views SET last_seen_at = now() - interval '1 hour'");
+    await progress(link.token, viewKey, [{ page: 1, seconds: 3 }]);
+    const [view] = await views(link.id, cookies);
+    expect(Date.now() - Date.parse(view.lastSeenAt)).toBeGreaterThan(3_000_000);
+  });
+
+  it('does not lock out people who get the passcode right', async () => {
+    const { link } = await share({ passcode: 'mango' });
+    for (let i = 0; i < 15; i++) expect((await open(link.token, { passcode: 'mango' })).statusCode).toBe(200);
+    for (let i = 0; i < 10; i++) expect((await open(link.token, { passcode: 'no' })).statusCode).toBe(403);
+    expect((await open(link.token, { passcode: 'mango' })).statusCode).toBe(429);
+  });
+
+  it('totals reading time over every visit and edits a link', async () => {
+    const { cookies, link } = await share();
+    for (let i = 0; i < 2; i++) {
+      const { viewKey } = (await open(link.token)).json();
+      await progress(link.token, viewKey, [{ page: 2, seconds: 4 }]);
+    }
+    const report = (await app.inject({ url: `/v1/links/${link.id}/views`, cookies })).json();
+    expect(report.totals).toEqual([{ page: 2, seconds: 8 }]);
+    const edited = await app.inject({
+      method: 'PATCH',
+      url: `/v1/links/${link.id}`,
+      cookies,
+      payload: { label: 'New name', passcode: 'papaya', allowDownload: true },
+    });
+    expect(edited.json()).toMatchObject({ label: 'New name', hasPasscode: true, allowDownload: true });
+    expect((await open(link.token)).statusCode).toBe(403);
+  });
+
+  it('refuses a part once the file has been accepted', async () => {
+    const { cookies, document } = await share();
+    const part = await app.inject({
+      method: 'PUT',
+      url: `/v1/documents/${document.id}/parts/0`,
+      cookies,
+      headers: { 'content-type': 'application/octet-stream' },
+      payload: Buffer.alloc(1024),
+    });
+    expect(part.statusCode).toBe(404);
+  });
+
+  it('rejects an action type hidden behind a reference, and a decompression bomb', async () => {
+    const cookies = await signUp();
+    const hidden = await PDFDocument.create();
+    hidden.addPage();
+    const kind = hidden.context.register(PDFName.of('Launch'));
+    hidden.catalog.set(PDFName.of('OpenAction'), hidden.context.obj({ S: kind }));
+    expect((await upload(cookies, Buffer.from(await hidden.save()))).json().message).toMatch(/launch/);
+
+    const { inspectPdf } = await import('../../../packages/engine/dist/pdf.js');
+    await expect(inspectPdf(bomb(300 * 1024 * 1024), 200)).rejects.toThrow(/unpacks|could not be read/);
+  });
+
+  it('lets the owner change the password and delete the account', async () => {
+    const cookies = await signUp();
+    const other = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/login',
+      payload: { email: 'sender@example.com', password: 'a long password' },
+    });
+    const post = (url: string, payload: object) => app.inject({ method: 'POST', url, cookies, payload });
+    expect((await post('/v1/auth/password', { current: 'wrong', next: 'another long one' })).statusCode).toBe(403);
+    expect((await post('/v1/auth/password', { current: 'a long password', next: 'another long one' })).statusCode).toBe(204);
+    const stale = await app.inject({ url: '/v1/auth/me', cookies: { session: other.cookies[0]!.value } });
+    expect(stale.statusCode).toBe(401);
+    expect((await post('/v1/auth/delete', { password: 'another long one' })).statusCode).toBe(204);
+    expect((await db.query('SELECT count(*)::int AS n FROM users')).rows[0].n).toBe(0);
+  });
+});
+
+/** A small file whose object stream inflates to `size` bytes. */
+function bomb(size: number) {
+  const data = deflateSync(Buffer.alloc(size, 32));
+  const head = `%PDF-1.7\n1 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length ${data.length} >>\nstream\n`;
+  return Buffer.concat([Buffer.from(head), data, Buffer.from('\nendstream\nendobj\ntrailer\n<< >>\n%%EOF')]);
+}

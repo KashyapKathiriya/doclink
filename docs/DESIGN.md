@@ -10,7 +10,7 @@ The limit is that bytes already sent to a browser cannot be recalled. A reader c
 
 ## Opening is a deliberate step
 
-Mail scanners and chat apps fetch links to check or preview them. If loading the page counted as a view, the sender would see readers who do not exist. The page shows what will be recorded and waits for a button press, which sends a `POST`.
+Mail scanners and chat apps fetch links to check or preview them. If loading the page counted as a view, the sender would see readers who do not exist. The page shows what will be recorded and waits for a button press, which sends a `POST`. The tab keeps the visit's key, so a reload carries on the same visit instead of counting a new one.
 
 ## Measuring reading time
 
@@ -26,11 +26,11 @@ Time opened, time last seen, seconds per page, and "computer" or "phone or table
 
 Documents are capped at 15 MB and accounts at 50 MB. At that size, keeping bytes in the database means one service to run, deletion in the same transaction as the records, and no storage bucket that could be left public. Files are written and read in 2 MB parts, which also keeps each upload request under the body limit of serverless hosts.
 
-The cost is that database storage and transfer are the first free limits this would reach. All file access is in `apps/api/src/storage.ts`, the one module to change for object storage.
+The cost is that database storage and transfer are the first free limits this would reach. All file access is in `packages/engine/src/storage.ts`, the one module to change for object storage.
 
 ## Uploads
 
-Only PDFs that parse, have at most 200 pages, and contain no scripts, embedded files or launch actions are accepted. This is a structural filter, not a virus scanner.
+Only PDFs that parse, have at most 200 pages, unpack to a bounded size, and contain no scripts, embedded files or launch actions are accepted. The document is locked while it is inspected, so a part cannot be swapped underneath the check. This is a structural filter, not a virus scanner.
 
 Sign-up needs an invite code. A site where anyone can upload a file and get a public link will be used to spread harmful ones.
 
@@ -38,7 +38,7 @@ Sign-up needs an invite code. A site where anyone can upload a file and get a pu
 
 Passwords and passcodes are hashed with scrypt. Session tokens and view keys are stored as SHA-256 hashes. Link tokens are stored as they are, so that the sender can copy a link again later; someone who could read the database could already read the files.
 
-Attempts are limited per account, per link and per address. The counters are in the database because serverless instances do not share memory. One side effect is that someone can lock an account or a passcode link out for fifteen minutes by guessing wrong on purpose.
+Failed attempts are limited per account, per link and per address; successful ones are not counted. The counters are in the database because serverless instances do not share memory. Someone guessing from many addresses can still lock an account or passcode link for fifteen minutes. The per-address limits depend on the host passing the real client address through the web app's rewrite, which should be checked after deploying.
 
 ## The boundary between the two apps
 
@@ -49,5 +49,6 @@ The API validates every request and response against schemas, and the OpenAPI sp
 - Verify email addresses. Readers see the sender's address, and nothing currently proves it belongs to them.
 - Add password reset, which also needs email.
 - Scan uploads for malware and add a way to suspend an account.
-- Delete old rows from `sessions` and `rate_limits` on a schedule.
+- Check what `request.ip` is in production before relying on per-address limits.
+- Email the sender when a link is opened.
 - Move files to object storage.

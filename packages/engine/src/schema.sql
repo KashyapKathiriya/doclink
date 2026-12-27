@@ -76,3 +76,7 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   count    integer NOT NULL,
   reset_at timestamptz NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
+CREATE INDEX IF NOT EXISTS views_link_started ON views (link_id, started_at DESC);
+CREATE INDEX IF NOT EXISTS reports_link ON reports (link_id);

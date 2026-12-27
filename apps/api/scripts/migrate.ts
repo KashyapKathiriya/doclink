@@ -1,6 +1,11 @@
-import { createDb, migrate } from '../src/db.js';
+import { createEngine } from '@sentleaf/engine';
 
-const db = createDb(process.env.DATABASE_URL!);
-await migrate(db);
-await db.end();
-console.log('Schema is up to date.');
+// Preview builds must not apply unmerged schema changes to the live database.
+if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== 'production') {
+  console.log('Skipping migration outside production.');
+} else {
+  const engine = createEngine({ databaseUrl: process.env.DATABASE_URL! });
+  await engine.migrate();
+  await engine.close();
+  console.log('Schema is up to date.');
+}

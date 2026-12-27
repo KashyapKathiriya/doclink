@@ -1,5 +1,8 @@
+import type { Metadata } from 'next';
 import NextLink from 'next/link';
 import { MockPage } from '@/components/Paper';
+
+export const metadata: Metadata = { title: 'Sentleaf · Know what happens after you press send' };
 
 const example = [
   { time: '22s', name: 'Cover', kind: 'cover' },
@@ -18,10 +21,12 @@ export default function Home() {
   return (
     <>
       <header className="masthead">
-        <span className="wordmark">Sentleaf</span>
-        <nav>
-          <NextLink href="/login">Sign in</NextLink>
-        </nav>
+        <div className="inner">
+          <span className="wordmark">Sentleaf</span>
+          <nav>
+            <NextLink href="/login">Sign in</NextLink>
+          </nav>
+        </div>
       </header>
       <main className="page">
         <section className="hero">
@@ -33,15 +38,18 @@ export default function Home() {
               Share a PDF as a link you still control. See which pages were read, and revoke it whenever you like, even
               while someone has it open.
             </p>
-            <NextLink href="/login" className="button">
+            <NextLink href="/login?new=1" className="button">
               Get started
             </NextLink>
-            <p className="muted small">
-              Readers are told that opening is recorded. No IP addresses or tracking cookies are stored for them.
+            <p className="muted small assurance">
+              Readers are told that opening is recorded. No IP addresses or tracking cookies are kept in visit records.
             </p>
           </div>
           <figure className="example">
-            <figcaption>An example report</figcaption>
+            <figcaption>
+              <span className="small muted">An example report</span>
+              Priya spent longest on <em>Cost</em>.
+            </figcaption>
             <ol className="proofs">
               {example.map(({ time, name, kind }, index) => (
                 <li key={name} className={name === 'Cost' ? 'top' : undefined}>
@@ -63,6 +71,10 @@ export default function Home() {
             </li>
           ))}
         </ol>
+        <footer className="colophon small muted">
+          <span>Sentleaf</span>
+          <NextLink href="/privacy">What is recorded</NextLink>
+        </footer>
       </main>
     </>
   );

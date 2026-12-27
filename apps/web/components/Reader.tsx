@@ -1,10 +1,10 @@
 'use client';
 
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { displayName } from '@/lib/format';
-import { openPdf, Sheet } from './pdf';
-import { mainPage, useReadingTime } from './useReadingTime';
+import { openPdf, scrollToPage, Sheet } from './pdf';
+import { mainPage, useReadingTime, type Ending } from './useReadingTime';
 
 type Props = {
   token: string;
@@ -12,32 +12,55 @@ type Props = {
   name: string;
   allowDownload: boolean;
   recorded: boolean;
-  onClosed: () => void;
+  sender: string;
+  senderName: string;
+  onEnd: (ending: Ending) => void;
 };
 
-export function Reader({ token, viewKey, name, allowDownload, recorded, onClosed }: Props) {
+export function Reader({ token, viewKey, name, allowDownload, recorded, sender, senderName, onEnd }: Props) {
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
   const [download, setDownload] = useState('');
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [current, setCurrent] = useState(1);
-  useReadingTime(token, viewKey, onClosed);
+  const [wide, setWide] = useState(false);
+  useReadingTime(token, viewKey, onEnd);
+
+  // The opening screen may have been scrolled; the document starts at its first page.
+  // Braces matter: newer browsers return a promise from scrollTo, which React would take for a cleanup.
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   useEffect(() => {
     const update = () => {
       const page = mainPage();
       if (page) setCurrent(page);
     };
+    const keys = (event: KeyboardEvent) => {
+      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+      if (!step || event.altKey || event.metaKey || event.ctrlKey) return;
+      if ((event.target as HTMLElement).matches('input, textarea, select')) return;
+      scrollToPage((mainPage() ?? 1) + step);
+    };
     window.addEventListener('scroll', update, { passive: true });
-    return () => window.removeEventListener('scroll', update);
+    window.addEventListener('keydown', keys);
+    return () => {
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('keydown', keys);
+    };
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     let url = '';
     let destroy: (() => Promise<void>) | undefined;
+    setError('');
     (async () => {
       const response = await fetch(`/api/v1/view/${token}/file`, { headers: { 'x-view-key': viewKey } });
-      if (!response.ok) return onClosed();
+      if (response.status === 401) return onEnd('expired');
+      if (response.status === 404 || response.status === 410) return onEnd('closed');
+      if (!response.ok) throw new Error();
       const bytes = await response.arrayBuffer();
       if (cancelled) return;
       if (allowDownload) {
@@ -45,21 +68,23 @@ export function Reader({ token, viewKey, name, allowDownload, recorded, onClosed
         setDownload(url);
       }
       const task = await openPdf(bytes);
+      if (cancelled) return void task.destroy();
       destroy = () => task.destroy();
       const loaded = await task.promise;
       if (!cancelled) setPdf(loaded);
     })().catch(() => {
-      if (!cancelled) setError('The document could not be shown. Reload the page to try again.');
+      if (!cancelled) setError('The document could not be loaded.');
     });
     return () => {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
       void destroy?.();
     };
-  }, [token, viewKey, allowDownload, onClosed]);
+  }, [token, viewKey, allowDownload, onEnd, attempt]);
 
   return (
     <>
+      <title>{`${displayName(name)} · Sentleaf`}</title>
       <header className="reader-head">
         <div className="inner">
           <h1>{displayName(name)}</h1>
@@ -67,6 +92,11 @@ export function Reader({ token, viewKey, name, allowDownload, recorded, onClosed
             <span className="count">
               {current} of {pdf.numPages}
             </span>
+          )}
+          {pdf && (
+            <button className="line zoom" aria-pressed={wide} onClick={() => setWide(!wide)}>
+              {wide ? 'Fit page' : 'Zoom in'}
+            </button>
           )}
           {download && (
             <a className="button line" href={download} download={name}>
@@ -78,12 +108,27 @@ export function Reader({ token, viewKey, name, allowDownload, recorded, onClosed
           <span style={{ width: pdf ? `${(current / pdf.numPages) * 100}%` : 0 }} />
         </div>
       </header>
-      {!recorded && <p className="notice muted small">You are signed in as the sender, so this view is not counted.</p>}
-      <div className="sheets">
-        {error && <p className="error">{error}</p>}
-        {!pdf && !error && <div className="sheet skeleton" style={{ aspectRatio: 0.707 }} aria-label="Loading" />}
-        {pdf && Array.from({ length: pdf.numPages }, (_, index) => <Sheet key={index} pdf={pdf} number={index + 1} tracked />)}
+      {!recorded && <p className="own muted small">This is your own link, so your visit is not counted.</p>}
+      <div className={wide ? 'sheets wide' : 'sheets'}>
+        {error && (
+          <div className="stack center">
+            <p className="error" role="alert">
+              {error}
+            </p>
+            <button onClick={() => setAttempt(attempt + 1)}>Try again</button>
+          </div>
+        )}
+        {!pdf && !error && <div className="sheet skeleton" style={{ aspectRatio: 0.707 }} role="status" aria-label="Loading the document" />}
+        {pdf && Array.from({ length: pdf.numPages }, (_, index) => <Sheet key={index} pdf={pdf} number={index + 1} reading />)}
       </div>
+      {pdf && (
+        <div className="ending">
+          <p>That is the end.</p>
+          <a className="button line" href={`mailto:${sender}?subject=${encodeURIComponent(displayName(name))}`}>
+            Reply to {senderName || sender}
+          </a>
+        </div>
+      )}
     </>
   );
 }

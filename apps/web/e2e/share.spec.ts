@@ -37,7 +37,7 @@ test('send a document, read it as the recipient, then revoke it', async ({ page,
   });
   await expect(page.getByRole('heading', { name: 'Who is this going to?' })).toBeVisible();
 
-  await page.getByLabel('Who is it for?').fill('Acme hiring team');
+  await page.getByLabel('Name or company').fill('Acme hiring team');
   await page.getByLabel('Passcode (optional)').fill('mango');
   await page.getByRole('button', { name: 'Create link' }).click();
   const url = (await page.locator('article .mono').textContent())!;
@@ -51,23 +51,29 @@ test('send a document, read it as the recipient, then revoke it', async ({ page,
   await reader.screenshot({ path: info.outputPath('gate.png') });
   await reader.getByLabel('Passcode').fill('mango');
   await reader.getByRole('button', { name: 'Open document' }).click();
-  await expect(reader.getByRole('img', { name: 'Page 1' })).toBeVisible();
+  await expect(reader.locator('[data-page="1"] canvas')).toBeVisible();
+  // The words are in the page, so they can be selected and read aloud.
+  await expect(reader.locator('[data-page="1"] .textLayer')).toContainText('Project proposal, page 1');
   // A link inside the PDF, such as a portfolio address on a résumé, stays clickable.
   await expect(reader.getByRole('link', { name: 'https://example.com/portfolio' })).toBeVisible();
   await reader.waitForTimeout(4000);
   await reader.screenshot({ path: info.outputPath('reader.png') });
-  await reader.getByRole('img', { name: 'Page 3' }).scrollIntoViewIfNeeded();
+  // A reload carries on the same visit without asking for the passcode again.
+  await reader.reload();
+  await expect(reader.locator('[data-page="1"] canvas')).toBeVisible();
+  await reader.locator('[data-page="3"]').scrollIntoViewIfNeeded();
   await reader.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await reader.waitForTimeout(8000);
 
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(page.getByRole('heading', { name: /Acme hiring team spent longest on/ })).toBeVisible();
   await expect(page.getByText(/[23] of 3 pages/)).toBeVisible();
+  await expect(page.getByText('opened once')).toBeVisible();
   await page.screenshot({ path: info.outputPath('analytics.png'), fullPage: true });
 
-  await page.getByRole('button', { name: 'Revoke', exact: true }).click();
+  await page.getByRole('button', { name: 'Revoke link' }).click();
   await page.getByRole('button', { name: 'Yes, revoke' }).click();
-  await expect(page.locator('article .tag')).toHaveText('revoked');
+  await expect(page.locator('article .tag')).toHaveText('Revoked');
 
   // The tab that is already open loses the document at its next report.
   await expect(reader.getByRole('heading', { name: 'This link is no longer available.' })).toBeVisible({

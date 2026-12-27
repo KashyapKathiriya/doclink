@@ -6,7 +6,6 @@ import './globals.css';
 import type { Metadata, Viewport } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Sentleaf',
   description: 'Share a PDF as a link, see which pages were read, and close the link when you want.',
 };
 

@@ -6,7 +6,11 @@ export const NoContent = z.null().describe('No content');
 
 export const Id = z.object({ id: z.uuid() });
 
-export const User = z.object({ id: z.uuid(), email: z.string() }).meta({ id: 'User' });
+/** A single line a person typed. */
+export const text = (min: number, max: number) =>
+  z.string().trim().min(min).max(max).refine((value) => !value.includes('\0'), 'contains an invalid character');
+
+export const User = z.object({ id: z.uuid(), email: z.string(), name: z.string() }).meta({ id: 'User' });
 
 export const DocumentSummary = z
   .object({
@@ -17,6 +21,7 @@ export const DocumentSummary = z
     createdAt: z.iso.datetime(),
     linkCount: z.number().int(),
     viewCount: z.number().int(),
+    lastViewedAt: z.iso.datetime().nullable(),
   })
   .meta({ id: 'DocumentSummary' });
 
@@ -39,12 +44,14 @@ export const Link = z
 
 export const DocumentDetail = DocumentSummary.extend({ links: z.array(Link) }).meta({ id: 'DocumentDetail' });
 
+export const PageTime = z.object({ page: z.number().int(), seconds: z.number().int() });
+
 export const View = z
   .object({
     id: z.uuid(),
     startedAt: z.iso.datetime(),
     lastSeenAt: z.iso.datetime(),
     device: z.string(),
-    pages: z.array(z.object({ page: z.number().int(), seconds: z.number().int() })),
+    pages: z.array(PageTime),
   })
   .meta({ id: 'View' });

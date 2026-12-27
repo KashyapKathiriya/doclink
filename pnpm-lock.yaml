@@ -19,6 +19,9 @@ importers:
       '@fastify/swagger':
         specifier: ^9.10.0
         version: 9.10.0
+      '@sentleaf/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       fastify:
         specifier: ^5.12.10
         version: 5.12.10
@@ -31,9 +34,6 @@ importers:
       pdf-lib:
         specifier: ^1.17.1
         version: 1.17.1
-      pg:
-        specifier: ^8.23.1
-        version: 8.23.1
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
@@ -44,9 +44,6 @@ importers:
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
-      '@types/pg':
-        specifier: ^8.23.1
-        version: 8.23.1
       typescript:
         specifier: ~5.9.3
         version: 5.9.3
@@ -99,6 +96,25 @@ importers:
       pdf-lib:
         specifier: ^1.17.1
         version: 1.17.1
+      typescript:
+        specifier: ~5.9.3
+        version: 5.9.3
+
+  packages/engine:
+    dependencies:
+      pdf-lib:
+        specifier: ^1.17.1
+        version: 1.17.1
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
       typescript:
         specifier: ~5.9.3
         version: 5.9.3

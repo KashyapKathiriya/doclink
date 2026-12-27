@@ -6,10 +6,11 @@ Send a PDF as a link instead of an attachment. You can see when it was opened an
 
 | Part | What it is |
 | --- | --- |
-| `apps/api` | Fastify and Postgres. Owns accounts, files, links and view records. Publishes an OpenAPI spec. |
+| `packages/engine` | The core: accounts, documents, links, reading records and PDF checks on Postgres. It knows nothing about HTTP, so another app can use it through `createEngine`. |
+| `apps/api` | A thin Fastify layer over the engine. Validates requests, sets the session cookie and publishes an OpenAPI spec. |
 | `apps/web` | Next.js. Talks only to the API, through a client typed from that spec. |
 
-The two are built and deployed separately. The web app forwards `/api/*` to the API so that the session cookie stays first-party.
+The API and web app are built and deployed separately. The web app forwards `/api/*` to the API so that the session cookie stays first-party. The engine is compiled when dependencies are installed, and `pnpm dev` rebuilds it on change.
 
 The reasoning behind the main choices is in [docs/DESIGN.md](docs/DESIGN.md).
 
@@ -47,7 +48,7 @@ Two Vercel projects from this repository and one Neon database, all on free plan
 
 1. **Database.** At [neon.com](https://neon.com), create a project and copy its pooled connection string (the host name contains `-pooler`).
 2. **Invite code.** Make a long random string, for example with `openssl rand -base64 24`. You will type it once to create your account.
-3. **API.** At [vercel.com/new](https://vercel.com/new), import the repository. Set the root directory to `apps/api`. Under build settings, set the build command to `pnpm migrate`, which creates the tables. Add the variables below, using `http://localhost:3000` for `WEB_ORIGIN` for now, and deploy.
+3. **API.** At [vercel.com/new](https://vercel.com/new), import the repository. Set the root directory to `apps/api`. Under build settings, set the build command to `pnpm --filter @sentleaf/engine build && pnpm migrate`, which creates the tables. Preview builds skip the migration. Set the variables for the Production environment only. Add the variables below, using `http://localhost:3000` for `WEB_ORIGIN` for now, and deploy.
 4. **Check it.** Open `/v1/health` on the API's address. It should show `{"ok":true}`.
 5. **Web.** Import the same repository again as a second project with the root directory `apps/web`. Set `API_URL` and deploy.
 6. **Connect them.** In the API project, change `WEB_ORIGIN` to the web app's address and redeploy. Until then, signing in fails with "Request origin is not allowed".

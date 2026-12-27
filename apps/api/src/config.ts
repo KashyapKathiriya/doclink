@@ -1,21 +1,19 @@
-const MB = 1024 * 1024;
+import type { Limits } from '@sentleaf/engine';
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   const databaseUrl = env.DATABASE_URL;
   if (!databaseUrl) throw new Error('DATABASE_URL is not set');
   const production = env.NODE_ENV === 'production';
   if (production && !env.WEB_ORIGIN) throw new Error('WEB_ORIGIN is not set');
+  const limits: Partial<Limits> = { inviteCode: env.INVITE_CODE?.trim() || null };
+  if (env.MAX_FILE_BYTES) limits.maxFileBytes = Number(env.MAX_FILE_BYTES);
+  if (env.MAX_USER_BYTES) limits.maxUserBytes = Number(env.MAX_USER_BYTES);
+  if (env.PART_BYTES) limits.partBytes = Number(env.PART_BYTES);
   return {
-    databaseUrl,
+    engine: { databaseUrl, ...limits },
     production,
     port: Number(env.PORT ?? 4000),
     webOrigin: env.WEB_ORIGIN ?? 'http://localhost:3000',
-    inviteCode: env.INVITE_CODE?.trim() || null,
-    maxFileBytes: Number(env.MAX_FILE_BYTES ?? 15 * MB),
-    maxUserBytes: Number(env.MAX_USER_BYTES ?? 50 * MB),
-    // Below the 4.5 MB request body limit of serverless hosts.
-    partBytes: Number(env.PART_BYTES ?? 2 * MB),
-    maxPages: 200,
   };
 }
 

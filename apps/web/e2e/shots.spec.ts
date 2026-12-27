@@ -40,12 +40,16 @@ for (const device of [
       await shot(sender, '1-home');
       await sender.goto('/login');
       await shot(sender, '2-login');
+      await sender.goto('/nowhere');
+      await shot(sender, '8-missing');
+      await sender.goto('/privacy');
+      await shot(sender, '9-privacy');
       const signup = await sender.request.post('/api/v1/auth/signup', {
         data: { name: 'Maya', email: `maya${Date.now()}@example.com`, password: 'a long password', inviteCode: 'e2e-invite' },
       });
       if (!signup.ok()) throw new Error(await signup.text());
       await sender.goto('/documents');
-      await sender.getByText('No documents yet').waitFor();
+      await sender.getByRole('heading', { name: 'What are you sending?' }).waitFor();
       await shot(sender, '3-empty');
       await sender.locator('input[type=file]').setInputFiles({
         name: 'Website rebuild proposal.pdf',
@@ -53,7 +57,7 @@ for (const device of [
         mimeType: 'application/pdf',
         buffer: await proposal(),
       });
-      await sender.getByLabel('Who is it for?').fill('Priya at Northwind');
+      await sender.getByLabel('Name or company').fill('Priya at Northwind');
       await sender.getByRole('button', { name: 'Create link' }).click();
       const url = (await sender.locator('article .mono').first().textContent())!.trim();
       const reader = await (await browser.newContext(options)).newPage();
@@ -61,7 +65,7 @@ for (const device of [
       await reader.getByRole('button', { name: 'Open document' }).waitFor();
       await shot(reader, '4-gate');
       await reader.getByRole('button', { name: 'Open document' }).click();
-      await reader.getByRole('img', { name: 'Page 1' }).waitFor();
+      await reader.locator('[data-page="1"] canvas').waitFor();
       await reader.waitForTimeout(3500);
       await reader.screenshot({ path: `shots/${device.name}-${scheme}-5-reader.png` });
       await reader.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -76,6 +80,9 @@ for (const device of [
       await sender.goto('/documents');
       await sender.getByRole('heading', { name: 'Website rebuild proposal' }).waitFor();
       await shot(sender, '7-list');
+      await sender.goto('/account');
+      await sender.getByRole('button', { name: 'Save name' }).waitFor();
+      await shot(sender, '10-account');
     });
   }
 }

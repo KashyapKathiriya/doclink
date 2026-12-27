@@ -2,25 +2,41 @@
 
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
-import { api } from '@/lib/api/client';
+import { useState } from 'react';
+import { api, unwrap } from '@/lib/api/client';
 
 export function Header() {
   const router = useRouter();
+  const [failed, setFailed] = useState(false);
+
   async function signOut() {
-    await api.POST('/v1/auth/logout');
-    router.push('/login');
+    try {
+      await unwrap(api.POST('/v1/auth/logout'));
+      router.push('/login');
+    } catch {
+      setFailed(true);
+    }
   }
+
   return (
     <header className="masthead">
-      <NextLink href="/documents" className="wordmark">
-        Sentleaf
-      </NextLink>
-      <nav>
-        <NextLink href="/documents">All documents</NextLink>
-        <button className="text" onClick={signOut}>
-          Sign out
-        </button>
-      </nav>
+      <div className="inner">
+        <NextLink href="/documents" className="wordmark">
+          Sentleaf
+        </NextLink>
+        <nav>
+          <NextLink href="/documents">Documents</NextLink>
+          <NextLink href="/account">Account</NextLink>
+          <button className="text" onClick={signOut}>
+            Sign out
+          </button>
+        </nav>
+      </div>
+      {failed && (
+        <p className="error inner" role="alert">
+          You are still signed in. Try signing out again.
+        </p>
+      )}
     </header>
   );
 }

@@ -13,8 +13,9 @@ export function MockPage({ kind = 'cover' }: { kind?: 'cover' | 'text' | 'chart'
   );
 }
 
-export const Envelope = () => (
-  <div className="envelope" aria-hidden="true">
-    <MockPage />
+/** Closed, it has no letter showing: the link leads nowhere. */
+export const Envelope = ({ closed, small }: { closed?: boolean; small?: boolean }) => (
+  <div className={`envelope${closed ? ' closed' : ''}${small ? ' small-envelope' : ''}`} aria-hidden="true">
+    {!closed && <MockPage />}
   </div>
 );

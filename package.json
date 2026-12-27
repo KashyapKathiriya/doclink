@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
+    "typecheck": "pnpm --filter @sentleaf/engine build && pnpm -r typecheck",
+    "test": "pnpm --filter @sentleaf/engine build && pnpm -r test",
     "gen": "pnpm --filter api openapi && pnpm --filter web gen"
   }
 }

@@ -1,6 +1,7 @@
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import swagger from '@fastify/swagger';
+import { EngineError, type Engine } from '@sentleaf/engine';
 import Fastify from 'fastify';
 import {
   hasZodFastifySchemaValidationErrors,
@@ -11,16 +12,14 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
 import type { Config } from './config.js';
-import type { Db } from './db.js';
-import { ApiError } from './errors.js';
 import { authRoutes } from './routes/auth.js';
 import { documentRoutes } from './routes/documents.js';
 import { linkRoutes } from './routes/links.js';
 import { viewerRoutes } from './routes/viewer.js';
 
-export type Deps = { db: Db; config: Config };
+export type Deps = { engine: Engine; config: Config };
 
-export async function buildApp({ db, config }: Deps, options: { logger?: boolean } = {}) {
+export async function buildApp({ engine, config }: Deps, options: { logger?: boolean } = {}) {
   const app = Fastify({
     trustProxy: true,
     // Link tokens are part of the URL, so logs name the route pattern instead.
@@ -35,7 +34,7 @@ export async function buildApp({ db, config }: Deps, options: { logger?: boolean
   await app.register(helmet);
   await app.register(cookie);
   await app.register(swagger, {
-    openapi: { info: { title: 'Sentleaf API', version: '1.0.0' } },
+    openapi: { info: { title: 'Sentleaf API', version: '1.1.0' } },
     transform: jsonSchemaTransform,
     transformObject: jsonSchemaTransformObject,
   });
@@ -44,7 +43,7 @@ export async function buildApp({ db, config }: Deps, options: { logger?: boolean
   app.addHook('onRequest', async (request) => {
     const { origin } = request.headers;
     if (origin && origin !== config.webOrigin && !['GET', 'HEAD'].includes(request.method)) {
-      throw new ApiError(403, 'bad_origin', 'Request origin is not allowed.');
+      throw new EngineError(403, 'bad_origin', 'Request origin is not allowed.');
     }
   });
 
@@ -53,7 +52,7 @@ export async function buildApp({ db, config }: Deps, options: { logger?: boolean
   });
 
   app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, request, reply) => {
-    if (error instanceof ApiError) {
+    if (error instanceof EngineError) {
       return reply.status(error.statusCode).send({ code: error.code, message: error.message });
     }
     if (hasZodFastifySchemaValidationErrors(error)) {
@@ -61,6 +60,8 @@ export async function buildApp({ db, config }: Deps, options: { logger?: boolean
       const field = first.instancePath.replace(/^\//, '');
       return reply.status(400).send({ code: 'invalid', message: `${field}: ${first.message}` });
     }
+    // Postgres class 22 is bad input, such as a NUL character in a name.
+    if (error.code?.startsWith('22')) return reply.status(400).send({ code: 'invalid', message: 'That value is not valid.' });
     const status = error.statusCode ?? 500;
     if (status >= 500) request.log.error(error);
     return reply.status(status).send({
@@ -69,9 +70,12 @@ export async function buildApp({ db, config }: Deps, options: { logger?: boolean
     });
   });
 
-  app.get('/v1/health', { schema: { hide: true } }, async () => ({ ok: true }));
+  app.get('/v1/health', { schema: { hide: true } }, async () => {
+    await engine.ping();
+    return { ok: true };
+  });
 
-  const deps = { db, config };
+  const deps = { engine, config };
   await app.register(authRoutes, { prefix: '/v1', ...deps });
   await app.register(documentRoutes, { prefix: '/v1', ...deps });
   await app.register(linkRoutes, { prefix: '/v1', ...deps });

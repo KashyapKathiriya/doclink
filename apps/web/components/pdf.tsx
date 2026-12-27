@@ -1,10 +1,12 @@
 'use client';
 
-import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
+import type { PDFDocumentProxy, PDFPageProxy, RenderTask, TextLayer } from 'pdfjs-dist';
 import { useEffect, useRef, useState } from 'react';
 
+const load = () => import('pdfjs-dist/legacy/build/pdf.mjs');
+
 export async function openPdf(bytes: ArrayBuffer) {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const pdfjs = await load();
   pdfjs.GlobalWorkerOptions.workerSrc = new URL(
     'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
     import.meta.url,
@@ -46,61 +48,132 @@ async function readLinks(page: PDFPageProxy): Promise<PageLink[]> {
   });
 }
 
+export function scrollToPage(number: number) {
+  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.querySelector(`[data-page="${number}"]`)?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
+}
+
 /** Scrolls to the page that a link inside the document points at. */
 async function goTo(pdf: PDFDocumentProxy, dest: unknown) {
   const target = typeof dest === 'string' ? await pdf.getDestination(dest) : (dest as unknown[]);
-  if (!target?.[0]) return;
-  const index = await pdf.getPageIndex(target[0] as Parameters<PDFDocumentProxy['getPageIndex']>[0]);
-  document.querySelector(`[data-page="${index + 1}"]`)?.scrollIntoView({ behavior: 'smooth' });
+  const first = target?.[0];
+  if (first === undefined || first === null) return;
+  // A destination names its page by reference or by number.
+  const index =
+    typeof first === 'number' ? first : await pdf.getPageIndex(first as Parameters<PDFDocumentProxy['getPageIndex']>[0]);
+  scrollToPage(index + 1);
 }
 
-/** One page, drawn only once it is close to the screen. Only the reader's pages are tracked and clickable. */
-export function Sheet({ pdf, number, tracked }: { pdf: PDFDocumentProxy; number: number; tracked?: boolean }) {
+/**
+ * One page. It is drawn only while near the screen and released afterwards, so a long
+ * document does not exhaust a phone's memory. In the reader, the page's text lies over
+ * the drawing, so it can be selected, searched and read aloud.
+ */
+export function Sheet({ pdf, number, reading }: { pdf: PDFDocumentProxy; number: number; reading?: boolean }) {
   const [links, setLinks] = useState<PageLink[]>([]);
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [ratio, setRatio] = useState(1 / Math.SQRT2);
+  const layer = useRef<HTMLDivElement>(null);
+  const [shape, setShape] = useState({ width: 0, height: 0 });
   const [near, setNear] = useState(false);
+  const [width, setWidth] = useState(0);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => entry?.isIntersecting && setNear(true), {
-      rootMargin: '800px',
+    const element = box.current!;
+    const visibility = new IntersectionObserver(([entry]) => setNear(entry!.isIntersecting), { rootMargin: '1200px' });
+    // Redraws after a rotation or zoom, so text stays sharp.
+    let timer: ReturnType<typeof setTimeout>;
+    const size = new ResizeObserver(([entry]) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setWidth(Math.round(entry!.contentRect.width)), 120);
     });
-    observer.observe(box.current!);
-    return () => observer.disconnect();
+    visibility.observe(element);
+    size.observe(element);
+    return () => {
+      clearTimeout(timer);
+      visibility.disconnect();
+      size.disconnect();
+    };
   }, []);
 
+  // Shape, links and text are read once, so off-screen pages can still be searched and read aloud.
   useEffect(() => {
+    let cancelled = false;
+    let text: TextLayer | undefined;
+    const container = layer.current;
+    void (async () => {
+      const page = await pdf.getPage(number);
+      if (cancelled) return;
+      const base = page.getViewport({ scale: 1 });
+      setShape({ width: base.width, height: base.height });
+      if (!reading) return;
+      setLinks(await readLinks(page));
+      const [pdfjs, content] = await Promise.all([load(), page.getTextContent()]);
+      if (cancelled || !container) return;
+      container.replaceChildren();
+      text = new pdfjs.TextLayer({ textContentSource: content, container, viewport: base });
+      await text.render();
+      if (!cancelled && !container.textContent?.trim()) {
+        container.textContent = `Page ${number} has no text to read. It is probably a scanned image.`;
+        container.classList.add('sr-only');
+      }
+    })().catch(() => {});
+    return () => {
+      cancelled = true;
+      text?.cancel();
+    };
+  }, [pdf, number, reading]);
+
+  useEffect(() => {
+    const target = canvas.current!;
+    if (!near || !width) return;
     let task: RenderTask | undefined;
     let cancelled = false;
     void pdf.getPage(number).then((page) => {
       if (cancelled) return;
       const base = page.getViewport({ scale: 1 });
-      setRatio(base.width / base.height);
-      if (tracked) void readLinks(page).then((found) => !cancelled && setLinks(found), () => {});
-      if (!near) return;
-      const width = box.current!.clientWidth * Math.min(window.devicePixelRatio, 2);
-      const viewport = page.getViewport({ scale: width / base.width });
-      const target = canvas.current!;
+      const scale = (width * Math.min(window.devicePixelRatio, 2)) / base.width;
+      const viewport = page.getViewport({ scale });
       target.width = viewport.width;
       target.height = viewport.height;
       task = page.render({ canvas: target, viewport });
-      task.promise.catch(() => {});
+      task.promise.then(
+        () => setFailed(false),
+        (error: Error) => error.name !== 'RenderingCancelledException' && setFailed(true),
+      );
     });
     return () => {
       cancelled = true;
       task?.cancel();
     };
-  }, [pdf, number, near, tracked]);
+  }, [pdf, number, near, width]);
+
+  // Gives the bitmap's memory back once the page is far away.
+  useEffect(() => {
+    if (!near && canvas.current) canvas.current.width = canvas.current.height = 0;
+  }, [near]);
 
   return (
-    <div ref={box} className="sheet" data-page={tracked ? number : undefined} style={{ aspectRatio: ratio }}>
-      <canvas ref={canvas} role="img" aria-label={`Page ${number}`} />
+    <div
+      ref={box}
+      className="sheet"
+      data-page={reading ? number : undefined}
+      style={
+        {
+          aspectRatio: shape.height ? shape.width / shape.height : 1 / Math.SQRT2,
+          '--total-scale-factor': width && shape.width ? width / shape.width : 1,
+        } as React.CSSProperties
+      }
+    >
+      <canvas ref={canvas} role={reading ? undefined : 'img'} aria-label={`Page ${number}`} aria-hidden={reading} />
+      {reading && <div ref={layer} className="textLayer" />}
+      {failed && <p className="unreadable">This page could not be drawn.</p>}
       {links.map(({ key, url, dest, style }) =>
         url ? (
-          <a key={key} style={style} href={url} title={url} aria-label={url} target="_blank" rel="noopener noreferrer" />
+          <a key={key} className="hit" style={style} href={url} title={url} aria-label={url} target="_blank" rel="noopener noreferrer" />
         ) : (
-          <button key={key} style={style} aria-label="Go to linked page" onClick={() => void goTo(pdf, dest)} />
+          <button key={key} className="hit" style={style} aria-label="Go to linked page" onClick={() => void goTo(pdf, dest).catch(() => {})} />
         ),
       )}
     </div>

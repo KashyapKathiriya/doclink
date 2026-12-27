@@ -186,6 +186,141 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description No content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": null;
+                    };
+                };
+                /** @description Default Response */
+                "4XX": {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/v1/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        current: string;
+                        next: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description No content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": null;
+                    };
+                };
+                /** @description Default Response */
+                "4XX": {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        password: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description No content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": null;
+                    };
+                };
+                /** @description Default Response */
+                "4XX": {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -562,8 +697,11 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
+                        label?: string;
+                        passcode?: string | null;
                         /** Format: date-time */
-                        expiresAt: string | null;
+                        expiresAt?: string | null;
+                        allowDownload?: boolean;
                     };
                 };
             };
@@ -665,6 +803,10 @@ export interface paths {
                             /** Format: uuid */
                             documentId: string;
                             pageCount: number;
+                            totals: {
+                                page: number;
+                                seconds: number;
+                            }[];
                             views: components["schemas"]["View"][];
                         };
                     };
@@ -762,6 +904,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         passcode?: string;
+                        resume?: string;
                     };
                 };
             };
@@ -778,6 +921,8 @@ export interface paths {
                             pageCount: number;
                             allowDownload: boolean;
                             recorded: boolean;
+                            sender: string;
+                            senderName: string;
                         };
                     };
                 };
@@ -956,6 +1101,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             email: string;
+            name: string;
         };
         DocumentSummaryInput: {
             /** Format: uuid */
@@ -967,6 +1113,8 @@ export interface components {
             createdAt: string;
             linkCount: number;
             viewCount: number;
+            /** Format: date-time */
+            lastViewedAt: string | null;
         };
         LinkInput: {
             /** Format: uuid */
@@ -995,6 +1143,8 @@ export interface components {
             createdAt: string;
             linkCount: number;
             viewCount: number;
+            /** Format: date-time */
+            lastViewedAt: string | null;
             links: components["schemas"]["LinkInput"][];
         };
         ViewInput: {
@@ -1018,6 +1168,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             email: string;
+            name: string;
         };
         DocumentSummary: {
             /** Format: uuid */
@@ -1029,6 +1180,8 @@ export interface components {
             createdAt: string;
             linkCount: number;
             viewCount: number;
+            /** Format: date-time */
+            lastViewedAt: string | null;
         };
         Link: {
             /** Format: uuid */
@@ -1057,6 +1210,8 @@ export interface components {
             createdAt: string;
             linkCount: number;
             viewCount: number;
+            /** Format: date-time */
+            lastViewedAt: string | null;
             links: components["schemas"]["Link"][];
         };
         View: {
