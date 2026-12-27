@@ -36,7 +36,11 @@ const config: NextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
         ],
       },
-      { source: '/v/:token*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      // Share links, signed-in pages and API responses stay out of search results.
+      ...['/v/:token*', '/documents/:path*', '/account', '/login', '/api/:path*'].map((source) => ({
+        source,
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      })),
     ];
   },
 };

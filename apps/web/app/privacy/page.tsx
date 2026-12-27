@@ -1,7 +1,11 @@
 import type { Metadata } from 'next';
 import NextLink from 'next/link';
 
-export const metadata: Metadata = { title: 'Privacy · Sentleaf' };
+export const metadata: Metadata = {
+  title: 'Privacy · Sentleaf',
+  description: 'What Sentleaf records when you open a shared document or keep an account, and what it never stores.',
+  alternates: { canonical: '/privacy' },
+};
 
 export default function Privacy() {
   return (

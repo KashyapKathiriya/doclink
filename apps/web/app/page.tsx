@@ -1,8 +1,20 @@
 import type { Metadata } from 'next';
 import NextLink from 'next/link';
 import { MockPage } from '@/components/Paper';
+import { DESCRIPTION, SITE_URL, TITLE } from '@/lib/site';
 
-export const metadata: Metadata = { title: 'Sentleaf · Know what happens after you press send' };
+export const metadata: Metadata = { title: TITLE, alternates: { canonical: '/' } };
+
+const app = {
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: 'Sentleaf',
+  url: `${SITE_URL}/`,
+  description: DESCRIPTION,
+  applicationCategory: 'BusinessApplication',
+  operatingSystem: 'Any',
+  featureList: ['Revocable PDF share links', 'Passcodes and expiry dates', 'Page-by-page reading times'],
+};
 
 const example = [
   { time: '22s', name: 'Cover', kind: 'cover' },
@@ -20,6 +32,7 @@ const steps = [
 export default function Home() {
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(app) }} />
       <header className="masthead">
         <div className="inner">
           <span className="wordmark">Sentleaf</span>
