@@ -23,18 +23,19 @@ test('send a document, read it as the recipient, then revoke it', async ({ page,
 
   await page.goto('/login');
   await page.getByRole('button', { name: 'I have an invite' }).click();
+  await page.getByLabel('Your name, as readers will see it').fill('Maya');
   await page.getByLabel('Email').fill(`sender-${Date.now()}@example.com`);
   await page.getByLabel('Password').fill('a long password');
   await page.getByLabel('Invite code').fill('e2e-invite');
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByRole('heading', { name: 'Documents' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your documents' })).toBeVisible();
 
   await page.locator('input[type=file]').setInputFiles({
     name: 'proposal.pdf',
     mimeType: 'application/pdf',
     buffer: await samplePdf(),
   });
-  await expect(page.getByRole('heading', { name: 'proposal.pdf' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Who is this going to?' })).toBeVisible();
 
   await page.getByLabel('Who is it for?').fill('Acme hiring team');
   await page.getByLabel('Passcode (optional)').fill('mango');
@@ -46,7 +47,7 @@ test('send a document, read it as the recipient, then revoke it', async ({ page,
   const reader = await recipient.newPage();
   reader.on('pageerror', (error) => errors.push(error.message));
   await reader.goto(url);
-  await expect(reader.getByRole('heading', { name: 'Protected document' })).toBeVisible();
+  await expect(reader.getByRole('heading', { name: 'Maya sent you a document' })).toBeVisible();
   await reader.screenshot({ path: info.outputPath('gate.png') });
   await reader.getByLabel('Passcode').fill('mango');
   await reader.getByRole('button', { name: 'Open document' }).click();
@@ -60,7 +61,7 @@ test('send a document, read it as the recipient, then revoke it', async ({ page,
   await reader.waitForTimeout(8000);
 
   await page.getByRole('button', { name: 'Refresh' }).click();
-  await page.getByRole('button', { name: 'Show views' }).click();
+  await expect(page.getByRole('heading', { name: /Acme hiring team spent longest on/ })).toBeVisible();
   await expect(page.getByText(/[23] of 3 pages/)).toBeVisible();
   await page.screenshot({ path: info.outputPath('analytics.png'), fullPage: true });
 

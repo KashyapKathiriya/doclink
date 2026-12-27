@@ -17,7 +17,12 @@ export const authRoutes: FastifyPluginAsyncZod<Deps> = async (app, { db, config 
     '/auth/signup',
     {
       schema: {
-        body: z.object({ email, password: z.string().min(10).max(200), inviteCode: z.string().trim().max(200) }),
+        body: z.object({
+          name: z.string().trim().min(1).max(60),
+          email,
+          password: z.string().min(10).max(200),
+          inviteCode: z.string().trim().max(200),
+        }),
         response: { 201: User, ...errors },
       },
     },
@@ -25,13 +30,14 @@ export const authRoutes: FastifyPluginAsyncZod<Deps> = async (app, { db, config 
       await limit(db, `signup:${request.ip}`, 10, 3600);
       // A second limit that does not depend on the address, which a client can fake.
       await limit(db, 'signup:all', 50, 3600);
-      const { email, password, inviteCode } = request.body;
+      const { name, email, password, inviteCode } = request.body;
       if (!config.inviteCode || !sameSecret(inviteCode, config.inviteCode)) {
         throw new ApiError(403, 'bad_invite', 'That invite code is not valid.');
       }
       const { rows } = await db.query<{ id: string }>(
-        'INSERT INTO users (email, password_hash) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING RETURNING id',
-        [email, await hashPassword(password)],
+        `INSERT INTO users (email, password_hash, name) VALUES ($1, $2, $3)
+         ON CONFLICT (email) DO NOTHING RETURNING id`,
+        [email, await hashPassword(password), name],
       );
       if (!rows[0]) throw new ApiError(409, 'email_taken', 'An account with this email already exists.');
       await startSession(db, config, reply, rows[0].id);

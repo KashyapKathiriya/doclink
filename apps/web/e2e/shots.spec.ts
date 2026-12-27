@@ -32,6 +32,8 @@ for (const device of [
         expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(
           device.viewport.width,
         );
+        // Let the entrance animations finish.
+        await page.waitForTimeout(700);
         await page.screenshot({ path: `shots/${device.name}-${scheme}-${name}.png`, fullPage: true });
       };
       await sender.goto('/');
@@ -39,7 +41,7 @@ for (const device of [
       await sender.goto('/login');
       await shot(sender, '2-login');
       const signup = await sender.request.post('/api/v1/auth/signup', {
-        data: { email: `maya${Date.now()}@example.com`, password: 'a long password', inviteCode: 'e2e-invite' },
+        data: { name: 'Maya', email: `maya${Date.now()}@example.com`, password: 'a long password', inviteCode: 'e2e-invite' },
       });
       if (!signup.ok()) throw new Error(await signup.text());
       await sender.goto('/documents');
@@ -65,13 +67,14 @@ for (const device of [
       await reader.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await reader.waitForTimeout(7000);
       await sender.reload();
-      await sender.getByRole('button', { name: 'Show views' }).click();
       await sender.getByText(/of 3 pages/).waitFor();
-      await sender.locator('.thumbs canvas').first().waitFor();
+      await sender.locator('.proofs canvas').first().waitFor();
+      // Page names come from the headings in the PDF.
+      await expect(sender.getByRole('heading', { name: /spent longest on Cost/ })).toBeVisible();
       await sender.waitForTimeout(1500);
       await shot(sender, '6-document');
       await sender.goto('/documents');
-      await sender.getByText('Website rebuild proposal.pdf').waitFor();
+      await sender.getByRole('heading', { name: 'Website rebuild proposal' }).waitFor();
       await shot(sender, '7-list');
     });
   }

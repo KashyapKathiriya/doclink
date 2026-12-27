@@ -1,34 +1,37 @@
 'use client';
 
-import NextLink from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useState, type FormEvent } from 'react';
 import { Confirm } from '@/components/Confirm';
 import { Header } from '@/components/Header';
-import { FileIcon } from '@/components/Icons';
-import { LinkCard } from '@/components/LinkCard';
+import { LinkReport } from '@/components/LinkReport';
 import { useLoad } from '@/components/useLoad';
+import { usePageTitles } from '@/components/usePageTitles';
 import { useOwnPdf } from '@/components/usePdf';
 import { api, unwrap } from '@/lib/api/client';
-import { formatSize, plural } from '@/lib/format';
+import { displayName, formatSize, plural } from '@/lib/format';
 
 export default function DocumentPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const load = useCallback(() => unwrap(api.GET('/v1/documents/{id}', { params: { path: { id } } })), [id]);
   const { data, error, reload } = useLoad(load);
+  const pdf = useOwnPdf(id);
+  const titles = usePageTitles(pdf);
+  // A link's id, or 'new' for the form. Until chosen, the newest link is shown.
+  const [chosen, setChosen] = useState<string>();
   const [formError, setFormError] = useState('');
   const [deleting, setDeleting] = useState(false);
-  const pdf = useOwnPdf(id);
+
+  const link = chosen === 'new' ? undefined : (data?.links.find((item) => item.id === chosen) ?? data?.links[0]);
 
   async function createLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
+    const form = new FormData(event.currentTarget);
     const days = Number(form.get('days'));
     setFormError('');
     try {
-      await unwrap(
+      const created = await unwrap(
         api.POST('/v1/documents/{id}/links', {
           params: { path: { id } },
           body: {
@@ -39,8 +42,8 @@ export default function DocumentPage() {
           },
         }),
       );
-      formElement.reset();
       await reload();
+      setChosen(created.id);
     } catch (cause) {
       setFormError((cause as Error).message);
     }
@@ -56,59 +59,75 @@ export default function DocumentPage() {
   }
 
   return (
-    <main className="page">
+    <>
       <Header />
-      <NextLink href="/documents" className="back">
-        All documents
-      </NextLink>
-      {error && <p className="error">{error}</p>}
-      {!data && !error && <div className="card skeleton" style={{ height: 220 }} aria-label="Loading" />}
-      {data && (
-        <>
-          <div className="title">
-            <span className="tile">
-              <FileIcon />
-            </span>
-            <div>
-              <h1>{data.name}</h1>
-              <p className="muted">
-                {plural(data.pageCount, 'page')}, {formatSize(data.size)}
-              </p>
-            </div>
-          </div>
+      <main className="page">
+        {error && <p className="error">{error}</p>}
+        {!data && !error && <div className="skeleton" style={{ height: 260 }} aria-label="Loading" />}
+        {data && (
+          <>
+            {data.links.length > 0 && (
+              <div className="tabs" role="group" aria-label="Links for this document">
+                {data.links.map((item) => (
+                  <button key={item.id} aria-pressed={item.id === link?.id} onClick={() => setChosen(item.id)}>
+                    {item.label}
+                  </button>
+                ))}
+                <button aria-pressed={!link} onClick={() => setChosen('new')}>
+                  New link
+                </button>
+              </div>
+            )}
 
-          <div className={data.links.length ? 'split has-links' : 'split'}>
-            <aside className="stack">
-              <form className="card" onSubmit={createLink}>
-                <h2>New link</h2>
-                <label>
-                  Who is it for?
-                  <input name="label" placeholder="Acme hiring team" maxLength={100} required />
-                </label>
-                <label>
-                  Passcode (optional)
-                  <input name="passcode" minLength={4} maxLength={100} autoComplete="off" />
-                </label>
-                <label>
-                  Expires
-                  <select name="days" defaultValue="30">
-                    <option value="1">In 1 day</option>
-                    <option value="7">In 7 days</option>
-                    <option value="30">In 30 days</option>
-                    <option value="0">Never</option>
-                  </select>
-                </label>
-                <label className="check">
-                  <input name="allowDownload" type="checkbox" /> Show a download button
-                </label>
-                {formError && (
-                  <p className="error" role="alert">
-                    {formError}
-                  </p>
-                )}
-                <button className="wide">Create link</button>
-              </form>
-              <button className="danger" onClick={() => setDeleting(true)}>
+            {link ? (
+              <LinkReport
+                key={link.id}
+                link={link}
+                documentName={displayName(data.name)}
+                pageCount={data.pageCount}
+                pdf={pdf}
+                titles={titles}
+                onChange={reload}
+              />
+            ) : (
+              <div className="composer">
+                <h1>Who is this going to?</h1>
+                <p className="byline">
+                  {displayName(data.name)} · {plural(data.pageCount, 'page')}, {formatSize(data.size)}
+                </p>
+                <form onSubmit={createLink} style={{ marginTop: 28 }}>
+                  <label>
+                    Who is it for?
+                    <input name="label" placeholder="Priya at Northwind" maxLength={100} required />
+                  </label>
+                  <label>
+                    Passcode (optional)
+                    <input name="passcode" minLength={4} maxLength={100} autoComplete="off" />
+                  </label>
+                  <label>
+                    Expires
+                    <select name="days" defaultValue="30">
+                      <option value="1">In 1 day</option>
+                      <option value="7">In 7 days</option>
+                      <option value="30">In 30 days</option>
+                      <option value="0">Never</option>
+                    </select>
+                  </label>
+                  <label className="check">
+                    <input name="allowDownload" type="checkbox" /> Show a download button
+                  </label>
+                  {formError && (
+                    <p className="error" role="alert">
+                      {formError}
+                    </p>
+                  )}
+                  <button>Create link</button>
+                </form>
+              </div>
+            )}
+
+            <div className="under">
+              <button className="text brick" onClick={() => setDeleting(true)}>
                 Delete document
               </button>
               {deleting && (
@@ -119,25 +138,10 @@ export default function DocumentPage() {
                   onCancel={() => setDeleting(false)}
                 />
               )}
-            </aside>
-
-            <section className="main stack">
-              <div className="row">
-                <h2>Links</h2>
-                <button className="plain" onClick={reload}>
-                  Refresh
-                </button>
-              </div>
-              {data.links.length === 0 && (
-                <p className="empty">No links yet. Make one for each person you send this to.</p>
-              )}
-              {data.links.map((link) => (
-                <LinkCard key={link.id} link={link} pdf={pdf} onChange={reload} />
-              ))}
-            </section>
-          </div>
-        </>
-      )}
-    </main>
+            </div>
+          </>
+        )}
+      </main>
+    </>
   );
 }

@@ -38,7 +38,7 @@ async function signUp(email = 'sender@example.com') {
   const response = await app.inject({
     method: 'POST',
     url: '/v1/auth/signup',
-    payload: { email, password: 'a long password', inviteCode: 'let-me-in' },
+    payload: { name: 'Maya', email, password: 'a long password', inviteCode: 'let-me-in' },
   });
   expect(response.statusCode).toBe(201);
   return { session: response.cookies[0]!.value };
@@ -96,7 +96,7 @@ describe('accounts', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/v1/auth/signup',
-      payload: { email: 'a@example.com', password: 'a long password', inviteCode: 'guess' },
+      payload: { name: 'A', email: 'a@example.com', password: 'a long password', inviteCode: 'guess' },
     });
     expect(response.statusCode).toBe(403);
   });
@@ -197,7 +197,8 @@ describe('viewing', () => {
 
   it('asks for the passcode and hides the name until then', async () => {
     const { link } = await share({ passcode: 'mango' });
-    expect((await app.inject({ url: `/v1/view/${link.token}` })).json().name).toBe('Protected document');
+    const peek = (await app.inject({ url: `/v1/view/${link.token}` })).json();
+    expect(peek).toMatchObject({ name: 'Protected document', pageCount: null, senderName: 'Maya' });
     expect((await open(link.token, { passcode: 'apple' })).statusCode).toBe(403);
     expect((await open(link.token, { passcode: 'mango' })).json().name).toBe('proposal.pdf');
   });

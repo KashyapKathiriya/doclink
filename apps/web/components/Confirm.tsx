@@ -8,12 +8,10 @@ export function Confirm({ question, action, onConfirm, onCancel }: Props) {
     <div className="confirm row" role="group" aria-label={question}>
       <span>{question}</span>
       <span className="actions">
-        <button className="plain" onClick={onCancel}>
+        <button className="text" onClick={onCancel}>
           Cancel
         </button>
-        <button className="danger solid" onClick={onConfirm}>
-          {action}
-        </button>
+        <button onClick={onConfirm}>{action}</button>
       </span>
     </div>
   );

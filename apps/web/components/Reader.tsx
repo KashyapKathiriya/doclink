@@ -2,7 +2,7 @@
 
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { useEffect, useState } from 'react';
-import { Logo } from './Icons';
+import { displayName } from '@/lib/format';
 import { openPdf, Sheet } from './pdf';
 import { mainPage, useReadingTime } from './useReadingTime';
 
@@ -62,15 +62,14 @@ export function Reader({ token, viewKey, name, allowDownload, recorded, onClosed
     <>
       <header className="reader-head">
         <div className="inner">
-          <Logo />
-          <strong>{name}</strong>
+          <h1>{displayName(name)}</h1>
           {pdf && (
-            <span className="mono muted">
-              {current} / {pdf.numPages}
+            <span className="count">
+              {current} of {pdf.numPages}
             </span>
           )}
           {download && (
-            <a className="button plain" href={download} download={name}>
+            <a className="button line" href={download} download={name}>
               Download
             </a>
           )}
@@ -79,7 +78,7 @@ export function Reader({ token, viewKey, name, allowDownload, recorded, onClosed
           <span style={{ width: pdf ? `${(current / pdf.numPages) * 100}%` : 0 }} />
         </div>
       </header>
-      {!recorded && <p className="notice muted">You are signed in as the sender, so this view is not counted.</p>}
+      {!recorded && <p className="notice muted small">You are signed in as the sender, so this view is not counted.</p>}
       <div className="sheets">
         {error && <p className="error">{error}</p>}
         {!pdf && !error && <div className="sheet skeleton" style={{ aspectRatio: 0.707 }} aria-label="Loading" />}

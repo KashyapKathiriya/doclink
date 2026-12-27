@@ -3,7 +3,6 @@
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { Logo } from '@/components/Icons';
 import { api, unwrap } from '@/lib/api/client';
 
 export default function Login() {
@@ -15,16 +14,16 @@ export default function Login() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const email = String(form.get('email'));
-    const password = String(form.get('password'));
+    const field = (name: string) => String(form.get(name));
+    const credentials = { email: field('email'), password: field('password') };
     setBusy(true);
     setError('');
     try {
       if (creating) {
-        const inviteCode = String(form.get('inviteCode'));
-        await unwrap(api.POST('/v1/auth/signup', { body: { email, password, inviteCode } }));
+        const body = { ...credentials, name: field('name'), inviteCode: field('inviteCode') };
+        await unwrap(api.POST('/v1/auth/signup', { body }));
       } else {
-        await unwrap(api.POST('/v1/auth/login', { body: { email, password } }));
+        await unwrap(api.POST('/v1/auth/login', { body: credentials }));
       }
       router.push('/documents');
     } catch (cause) {
@@ -33,59 +32,60 @@ export default function Login() {
     }
   }
 
-  const choose = (create: boolean) => () => {
-    setCreating(create);
-    setError('');
-  };
-
   return (
-    <main className="center">
-      <NextLink href="/" className="brand">
-        <Logo />
+    <main className="narrow">
+      <NextLink href="/" className="wordmark">
         Sentleaf
       </NextLink>
-      <div className="card">
-        <h1 className="sr-only">{creating ? 'Create an account' : 'Sign in'}</h1>
-        <div className="tabs">
-          <button type="button" aria-pressed={!creating} onClick={choose(false)}>
-            Sign in
-          </button>
-          <button type="button" aria-pressed={creating} onClick={choose(true)}>
-            I have an invite
-          </button>
-        </div>
-        <form onSubmit={submit}>
+      <h1>{creating ? 'Create your account' : 'Welcome back'}</h1>
+      <form onSubmit={submit}>
+        {creating && (
           <label>
-            Email
-            <input name="email" type="email" autoComplete="email" required />
+            Your name, as readers will see it
+            <input name="name" autoComplete="name" maxLength={60} required />
           </label>
+        )}
+        <label>
+          Email
+          <input name="email" type="email" autoComplete="email" required />
+        </label>
+        <label>
+          Password
+          <input
+            name="password"
+            type="password"
+            autoComplete={creating ? 'new-password' : 'current-password'}
+            minLength={creating ? 10 : undefined}
+            placeholder={creating ? 'At least 10 characters' : undefined}
+            required
+          />
+        </label>
+        {creating && (
           <label>
-            Password
-            <input
-              name="password"
-              type="password"
-              autoComplete={creating ? 'new-password' : 'current-password'}
-              minLength={creating ? 10 : undefined}
-              placeholder={creating ? 'At least 10 characters' : undefined}
-              required
-            />
+            Invite code
+            <input name="inviteCode" required />
           </label>
-          {creating && (
-            <label>
-              Invite code
-              <input name="inviteCode" required />
-            </label>
-          )}
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          <button className="wide" disabled={busy}>
-            {creating ? 'Create account' : 'Continue'}
-          </button>
-        </form>
-      </div>
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="wide" disabled={busy}>
+          {creating ? 'Create account' : 'Sign in'}
+        </button>
+      </form>
+      <p className="switch">
+        <button
+          className="text"
+          onClick={() => {
+            setCreating(!creating);
+            setError('');
+          }}
+        >
+          {creating ? 'I already have an account' : 'I have an invite'}
+        </button>
+      </p>
     </main>
   );
 }

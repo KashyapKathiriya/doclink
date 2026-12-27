@@ -2,11 +2,18 @@
 
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { EyeIcon, FileIcon, Logo } from '@/components/Icons';
+import { Envelope } from '@/components/Paper';
 import { Reader } from '@/components/Reader';
 import { api, unwrap } from '@/lib/api/client';
+import { displayName, plural } from '@/lib/format';
 
-type Peek = { name: string; sender: string; needsPasscode: boolean };
+type Peek = {
+  name: string;
+  sender: string;
+  senderName: string;
+  pageCount: number | null;
+  needsPasscode: boolean;
+};
 type Opened = { viewKey: string; name: string; allowDownload: boolean; recorded: boolean };
 
 export default function ViewerPage() {
@@ -53,50 +60,45 @@ export default function ViewerPage() {
   }
 
   return (
-    <main className="shared">
-      <span className="brand">
-        <Logo />
-        Sentleaf
-      </span>
+    <main className="letter">
+      <span className="wordmark">Sentleaf</span>
+      <Envelope />
       {closed ? (
-        <div className="card">
+        <>
           <h1>{closed}</h1>
           <p className="muted">Ask the person who sent it for a new link.</p>
-        </div>
+        </>
       ) : !peek ? (
-        <p className="card muted">Loading</p>
+        <p className="muted">Loading</p>
       ) : (
         <>
-          <div className="card">
-            <span className="tile">
-              <FileIcon size={26} />
-            </span>
-            <h1>{peek.name}</h1>
-            <p className="muted">Shared by {peek.sender}</p>
-            <form onSubmit={open}>
-              {peek.needsPasscode && (
-                <label>
-                  Passcode
-                  <input name="passcode" type="password" autoComplete="off" required />
-                </label>
-              )}
-              {error && (
-                <p className="error" role="alert">
-                  {error}
-                </p>
-              )}
-              <p className="disclosure">
-                <EyeIcon size={18} />
-                <span>
-                  If you open this, the sender can see when you did, how long you spent on each page, and whether you
-                  used a phone or a computer.
-                </span>
+          <h1>{peek.senderName || peek.sender} sent you a document</h1>
+          <p className="muted">
+            {displayName(peek.name)}
+            {peek.pageCount !== null && ` · ${plural(peek.pageCount, 'page')}`}
+          </p>
+          {/* The name is chosen by the sender, so the address is shown as well. */}
+          {peek.senderName && <p className="muted small">{peek.sender}</p>}
+          <form onSubmit={open}>
+            {peek.needsPasscode && (
+              <label>
+                Passcode
+                <input name="passcode" type="password" autoComplete="off" required />
+              </label>
+            )}
+            {error && (
+              <p className="error" role="alert">
+                {error}
               </p>
-              <button className="wide" disabled={busy}>
-                Open document
-              </button>
-            </form>
-          </div>
+            )}
+            <p className="promise">
+              If you open this, {peek.senderName || 'the sender'} can see when you did, how long each page was on
+              screen, and whether you used a phone or a computer.
+            </p>
+            <button className="wide" disabled={busy}>
+              Open document
+            </button>
+          </form>
           <Footer token={token} />
         </>
       )}
@@ -122,7 +124,7 @@ function Footer({ token }: { token: string }) {
   return (
     <footer className="notice">
       {state === 'idle' && (
-        <button className="quiet" onClick={() => setState('writing')}>
+        <button className="text" onClick={() => setState('writing')}>
           Report this document
         </button>
       )}
@@ -136,7 +138,7 @@ function Footer({ token }: { token: string }) {
           <button>Send report</button>
         </form>
       )}
-      {state === 'sent' && <p className="muted">Thank you. The report was recorded.</p>}
+      {state === 'sent' && <p className="muted small">Thank you. The report was recorded.</p>}
     </footer>
   );
 }

@@ -20,7 +20,7 @@ export const viewerRoutes: FastifyPluginAsyncZod<Deps> = async (app, { db }) => 
   async function activeLink(token: string) {
     const { rows } = await db.query(
       `SELECT l.id, l.passcode_hash, l.allow_download, ${linkStatus('l')} AS status,
-              d.id AS document_id, d.name, d.size, d.page_count, d.owner_id, u.email AS sender
+              d.id AS document_id, d.name, d.size, d.page_count, d.owner_id, u.email AS sender, u.name AS sender_name
        FROM links l
        JOIN documents d ON d.id = l.document_id
        JOIN users u ON u.id = d.owner_id
@@ -50,15 +50,26 @@ export const viewerRoutes: FastifyPluginAsyncZod<Deps> = async (app, { db }) => 
     {
       schema: {
         params: Token,
-        response: { 200: z.object({ name: z.string(), sender: z.string(), needsPasscode: z.boolean() }), ...errors },
+        response: {
+          200: z.object({
+            name: z.string(),
+            sender: z.string(),
+            senderName: z.string(),
+            pageCount: z.number().int().nullable(),
+            needsPasscode: z.boolean(),
+          }),
+          ...errors,
+        },
       },
     },
     async (request) => {
       const link = await activeLink(request.params.token);
-      // The file name stays private until the passcode is given.
+      // The file name and length stay private until the passcode is given.
       return {
         name: link.passcode_hash ? 'Protected document' : link.name,
+        pageCount: link.passcode_hash ? null : link.page_count,
         sender: link.sender,
+        senderName: link.sender_name,
         needsPasscode: link.passcode_hash !== null,
       };
     },

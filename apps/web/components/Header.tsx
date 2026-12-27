@@ -3,7 +3,6 @@
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api/client';
-import { Logo } from './Icons';
 
 export function Header() {
   const router = useRouter();
@@ -12,14 +11,16 @@ export function Header() {
     router.push('/login');
   }
   return (
-    <header className="bar">
-      <NextLink href="/documents" className="brand">
-        <Logo />
+    <header className="masthead">
+      <NextLink href="/documents" className="wordmark">
         Sentleaf
       </NextLink>
-      <button className="plain" onClick={signOut}>
-        Sign out
-      </button>
+      <nav>
+        <NextLink href="/documents">All documents</NextLink>
+        <button className="text" onClick={signOut}>
+          Sign out
+        </button>
+      </nav>
     </header>
   );
 }

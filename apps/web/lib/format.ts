@@ -8,3 +8,6 @@ export const formatSeconds = (seconds: number) =>
   seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 
 export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** A file name as a title. */
+export const displayName = (fileName: string) => fileName.replace(/\.pdf$/i, '');

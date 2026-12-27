@@ -5,6 +5,9 @@ CREATE TABLE IF NOT EXISTS users (
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 
+-- The name readers see. Accounts made before it existed have an empty one.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT '';
+
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash text PRIMARY KEY,
   user_id    uuid NOT NULL REFERENCES users ON DELETE CASCADE,

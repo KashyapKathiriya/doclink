@@ -23,6 +23,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
+                        name: string;
                         /** Format: email */
                         email: string;
                         password: string;
@@ -714,6 +715,8 @@ export interface paths {
                         "application/json": {
                             name: string;
                             sender: string;
+                            senderName: string;
+                            pageCount: number | null;
                             needsPasscode: boolean;
                         };
                     };

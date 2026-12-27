@@ -4,10 +4,10 @@ import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type ChangeEvent, type DragEvent } from 'react';
 import { Header } from '@/components/Header';
-import { FileIcon, UploadIcon } from '@/components/Icons';
+import { MockPage } from '@/components/Paper';
 import { useLoad } from '@/components/useLoad';
 import { api, unwrap, uploadDocument } from '@/lib/api/client';
-import { formatDate, formatSize, plural } from '@/lib/format';
+import { displayName, formatDate, formatSize, plural } from '@/lib/format';
 
 const load = () => unwrap(api.GET('/v1/documents'));
 
@@ -42,10 +42,10 @@ export default function Documents() {
   };
 
   return (
-    <main className="page">
+    <>
       <Header />
-      <div className="stack">
-        <h1>Documents</h1>
+      <main className="page">
+        <h1>Your documents</h1>
         <label
           className={over ? 'drop over' : 'drop'}
           onDragOver={(event) => drag(event, true)}
@@ -55,13 +55,10 @@ export default function Documents() {
             void upload(event.dataTransfer.files[0]);
           }}
         >
-          <span className="tile">
-            <UploadIcon />
-          </span>
           {progress === null ? (
             <>
               <strong>Drop a PDF here or choose a file</strong>
-              <span className="muted">Up to 15 MB and 200 pages</span>
+              Up to 15 MB and 200 pages
             </>
           ) : (
             <>
@@ -85,35 +82,31 @@ export default function Documents() {
           </p>
         )}
         {error && <p className="error">{error}</p>}
-        {!data && !error && <div className="card skeleton" style={{ height: 76 }} aria-label="Loading" />}
+        {!data && !error && <div className="skeleton" aria-label="Loading" />}
         {data?.length === 0 && <p className="muted">No documents yet. Your uploads will be listed here.</p>}
-        <ul className="docs">
-          {data?.map((document) => (
-            <li key={document.id}>
-              <NextLink href={`/documents/${document.id}`} className="card doc">
-                <span className="tile">
-                  <FileIcon />
-                </span>
-                <span className="info">
-                  <strong>{document.name}</strong>
-                  <span className="muted">
-                    {plural(document.pageCount, 'page')}, {formatSize(document.size)}, added{' '}
-                    {formatDate(document.createdAt)}
+        {data && data.length > 0 && (
+          <ul className="docs">
+            {data.map((document) => (
+              <li key={document.id}>
+                <NextLink href={`/documents/${document.id}`}>
+                  <MockPage />
+                  <div>
+                    <h2>{displayName(document.name)}</h2>
+                    <span className="muted small">
+                      {plural(document.pageCount, 'page')}, {formatSize(document.size)}, added{' '}
+                      {formatDate(document.createdAt)}, {plural(document.linkCount, 'link')}
+                    </span>
+                  </div>
+                  <span className="tally">
+                    {document.viewCount}
+                    <small>{document.viewCount === 1 ? 'visit' : 'visits'}</small>
                   </span>
-                </span>
-                <span className="count">
-                  <b>{document.viewCount}</b>
-                  <span>{document.viewCount === 1 ? 'view' : 'views'}</span>
-                </span>
-                <span className="count">
-                  <b>{document.linkCount}</b>
-                  <span>{document.linkCount === 1 ? 'link' : 'links'}</span>
-                </span>
-              </NextLink>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </main>
+                </NextLink>
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
+    </>
   );
 }
