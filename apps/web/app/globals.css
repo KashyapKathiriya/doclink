@@ -39,6 +39,7 @@ p { margin: 8px 0; }
 .masthead nav { display: flex; align-items: center; gap: clamp(14px, 3vw, 24px); font-size: 0.93rem; white-space: nowrap; }
 .masthead nav a, .masthead nav button.text { display: inline-flex; align-items: center; min-height: 44px; font: 500 0.93rem var(--sans); color: var(--ink); text-decoration: none; }
 .masthead nav a:hover, .masthead nav button.text:hover { text-decoration: underline; }
+.demo-note { margin: 0; padding: 6px 16px; text-align: center; font: italic 0.95rem var(--serif); background: var(--card); border-top: 1px solid var(--rule-soft); }
 .wordmark { font: italic 600 1.6rem var(--serif); color: var(--ink); text-decoration: none; }
 .page { max-width: 1240px; margin: 0 auto; padding: 44px clamp(20px, 5vw, 72px) 80px; }
 

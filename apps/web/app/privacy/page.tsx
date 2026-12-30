@@ -25,6 +25,8 @@ export default function Privacy() {
         until you close the tab, so that reloading the page does not count twice. To stop abuse, attempts are counted
         against your network address for up to an hour.
       </p>
+      <h2>The demo</h2>
+      <p>The demo is one shared account with made-up data. It cannot be changed, and opening its links records no visit in its report.</p>
       <h2>If you have an account</h2>
       <p>
         We keep your name, email address, a hash of your password, your files, your links and their visit records. One

@@ -108,7 +108,7 @@ export function Reader({ token, viewKey, name, allowDownload, recorded, sender, 
           <span style={{ width: pdf ? `${(current / pdf.numPages) * 100}%` : 0 }} />
         </div>
       </header>
-      {!recorded && <p className="own muted small">This is your own link, so your visit is not counted.</p>}
+      {!recorded && <p className="own muted small">This visit is not counted. A sender’s own visits and demo links stay out of the report.</p>}
       <div className={wide ? 'sheets wide' : 'sheets'}>
         {error && (
           <div className="stack center">

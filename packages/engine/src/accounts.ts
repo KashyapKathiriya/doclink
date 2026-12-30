@@ -4,7 +4,7 @@ import type { Limits } from './config.js';
 import { forgive, limit } from './rateLimit.js';
 import { hashPassword, newToken, sameSecret, sha256, verifyPassword } from './security.js';
 
-export type User = { id: string; email: string; name: string };
+export type User = { id: string; email: string; name: string; demo: boolean };
 
 export const SESSION_DAYS = 30;
 
@@ -46,7 +46,7 @@ export function accounts(db: Db, limits: Limits) {
         [email, await hashPassword(input.password), input.name],
       );
       if (!rows[0]) throw new EngineError(409, 'email_taken', 'An account with this email already exists.');
-      return { user: { id: rows[0].id, email, name: input.name }, session: await startSession(rows[0].id) };
+      return { user: { id: rows[0].id, email, name: input.name, demo: false }, session: await startSession(rows[0].id) };
     },
 
     async signIn(input: { email: string; password: string }, address: string) {
@@ -63,13 +63,13 @@ export function accounts(db: Db, limits: Limits) {
       const valid = await verifyPassword(input.password, rows[0]?.password_hash ?? (await decoy));
       if (!rows[0] || !valid) throw new EngineError(401, 'bad_login', 'Wrong email or password.');
       for (const key of keys) await forgive(db, key);
-      return { user: { id: rows[0].id, email, name: rows[0].name }, session: await startSession(rows[0].id) };
+      return { user: { id: rows[0].id, email, name: rows[0].name, demo: false }, session: await startSession(rows[0].id) };
     },
 
     async userFor(session: string | undefined): Promise<User> {
       if (session) {
         const { rows } = await db.query<User>(
-          `SELECT u.id, u.email, u.name FROM sessions s JOIN users u ON u.id = s.user_id
+          `SELECT u.id, u.email, u.name, u.demo FROM sessions s JOIN users u ON u.id = s.user_id
            WHERE s.token_hash = $1 AND s.expires_at > now()`,
           [sha256(session)],
         );

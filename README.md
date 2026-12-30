@@ -14,6 +14,10 @@ The API and web app are built and deployed separately. The web app forwards `/ap
 
 The reasoning behind the main choices is in [docs/DESIGN.md](docs/DESIGN.md).
 
+## Demo
+
+"Try the live demo" on the front page signs a visitor in to a shared, read-only account with a sample report. The data is rebuilt once a day. Set `DEMO=off` on the API to remove it.
+
 ## Run it locally
 
 You need Node 22, pnpm 10 and Postgres 14 or later.

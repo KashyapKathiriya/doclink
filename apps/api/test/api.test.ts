@@ -304,6 +304,36 @@ describe('hardening', () => {
   });
 });
 
+describe('demo', () => {
+  const start = async () => {
+    const response = await app.inject({ method: 'POST', url: '/v1/auth/demo' });
+    expect(response.statusCode).toBe(204);
+    return { session: response.cookies[0]!.value };
+  };
+
+  it('shows a sample report that nobody can change', async () => {
+    const cookies = await start();
+    await start();
+    const list = (await app.inject({ url: '/v1/documents', cookies })).json();
+    expect(list).toHaveLength(1);
+    const { links } = (await app.inject({ url: `/v1/documents/${list[0].id}`, cookies })).json();
+    expect(links.map((link: { label: string }) => link.label)[0]).toBe('Priya at Northwind');
+    expect(await views(links[0].id, cookies)).toHaveLength(3);
+    for (const [method, url, payload] of [
+      ['POST', '/v1/documents', { name: 'a.pdf', size: 10 }],
+      ['DELETE', `/v1/documents/${list[0].id}`, undefined],
+      ['POST', `/v1/links/${links[0].id}/revoke`, undefined],
+      ['PATCH', `/v1/links/${links[0].id}`, { label: 'x' }],
+      ['POST', '/v1/auth/password', { current: 'x', next: 'another long one' }],
+    ] as const) {
+      expect((await app.inject({ method, url, payload, cookies })).statusCode, url).toBe(403);
+    }
+    // A visitor can read a sample link, without adding to the report.
+    expect((await open(links[0].token)).json().recorded).toBe(false);
+    expect(await views(links[0].id, cookies)).toHaveLength(3);
+  });
+});
+
 /** A small file whose object stream inflates to `size` bytes. */
 function bomb(size: number) {
   const data = deflateSync(Buffer.alloc(size, 32));

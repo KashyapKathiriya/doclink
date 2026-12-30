@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import NextLink from 'next/link';
 import { MockPage } from '@/components/Paper';
+import { TryDemo } from '@/components/TryDemo';
 import { DESCRIPTION, SITE_URL, TITLE } from '@/lib/site';
 
 export const metadata: Metadata = { title: TITLE, alternates: { canonical: '/' } };
@@ -51,9 +52,12 @@ export default function Home() {
               Share a PDF as a link you still control. See which pages were read, and revoke it whenever you like, even
               while someone has it open.
             </p>
-            <NextLink href="/login?new=1" className="button">
-              Get started
-            </NextLink>
+            <div className="actions">
+              <NextLink href="/login?new=1" className="button">
+                Get started
+              </NextLink>
+              <TryDemo />
+            </div>
             <p className="muted small assurance">
               Readers are told that opening is recorded. No IP addresses or tracking cookies are kept in visit records.
             </p>

@@ -80,3 +80,8 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
 CREATE INDEX IF NOT EXISTS views_link_started ON views (link_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS reports_link ON reports (link_id);
+
+-- The shared demo account. Only the engine can create it.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS demo boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS users_demo ON users (demo) WHERE demo;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS seeded_at timestamptz;

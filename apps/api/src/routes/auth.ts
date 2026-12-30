@@ -1,3 +1,4 @@
+import { EngineError } from '@sentleaf/engine';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Deps } from '../build.js';
@@ -34,6 +35,13 @@ export const authRoutes: FastifyPluginAsyncZod<Deps> = async (app, deps) => {
       return user;
     },
   );
+
+  app.post('/auth/demo', { schema: { response: { 204: NoContent, ...errors } } }, async (request, reply) => {
+    if (!deps.config.demo) throw new EngineError(404, 'not_found', 'The demo is not available here.');
+    const { session } = await deps.engine.demo.start(request.ip);
+    setSession(deps, reply, session);
+    return reply.status(204).send(null);
+  });
 
   app.post('/auth/logout', { schema: { response: { 204: NoContent } } }, async (request, reply) => {
     await accounts.signOut(sessionOf(request));

@@ -24,11 +24,12 @@ export function viewer(db: Db) {
       size: number;
       page_count: number;
       owner_id: string;
+      demo: boolean;
       sender: string;
       sender_name: string;
     }>(
       `SELECT l.id, l.passcode_hash, l.allow_download, ${linkStatus('l')} AS status,
-              d.id AS document_id, d.name, d.size, d.page_count, d.owner_id, u.email AS sender, u.name AS sender_name
+              d.id AS document_id, d.name, d.size, d.page_count, d.owner_id, u.demo, u.email AS sender, u.name AS sender_name
        FROM links l
        JOIN documents d ON d.id = l.document_id
        JOIN users u ON u.id = d.owner_id
@@ -108,8 +109,8 @@ export function viewer(db: Db) {
         for (const key of keys) await forgive(db, key);
       }
       const viewKey = newToken();
-      // Senders checking their own link are not counted.
-      const recorded = reader.userId !== link.owner_id;
+      // Senders checking their own link are not counted, and demo links keep their sample report.
+      const recorded = !link.demo && reader.userId !== link.owner_id;
       await db.query('INSERT INTO views (link_id, key_hash, recorded, device) VALUES ($1, $2, $3, $4)', [
         link.id,
         sha256(viewKey),

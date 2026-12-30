@@ -12,6 +12,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   return {
     engine: { databaseUrl, ...limits },
     production,
+    demo: env.DEMO !== 'off',
     port: Number(env.PORT ?? 4000),
     webOrigin: env.WEB_ORIGIN ?? 'http://localhost:3000',
   };

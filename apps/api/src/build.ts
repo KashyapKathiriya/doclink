@@ -16,6 +16,7 @@ import { authRoutes } from './routes/auth.js';
 import { documentRoutes } from './routes/documents.js';
 import { linkRoutes } from './routes/links.js';
 import { viewerRoutes } from './routes/viewer.js';
+import { sessionOf } from './session.js';
 
 export type Deps = { engine: Engine; config: Config };
 
@@ -45,6 +46,16 @@ export async function buildApp({ engine, config }: Deps, options: { logger?: boo
     if (origin && origin !== config.webOrigin && !['GET', 'HEAD'].includes(request.method)) {
       throw new EngineError(403, 'bad_origin', 'Request origin is not allowed.');
     }
+  });
+
+  // The demo account is shared by strangers, so it can look but not change anything.
+  // Listed here are the writes that are not the account's own data.
+  const open = ['/v1/auth/login', '/v1/auth/logout', '/v1/auth/signup', '/v1/auth/demo'];
+  app.addHook('preHandler', async (request) => {
+    const route = request.routeOptions.url ?? '';
+    if (['GET', 'HEAD'].includes(request.method) || open.includes(route) || route.startsWith('/v1/view/')) return;
+    const user = await engine.accounts.userFor(sessionOf(request)).catch(() => undefined);
+    if (user?.demo) throw new EngineError(403, 'demo', 'The demo is read-only. Nothing in it can be changed.');
   });
 
   app.addHook('onSend', async (_request, reply) => {

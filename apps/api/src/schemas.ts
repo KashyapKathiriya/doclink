@@ -10,7 +10,7 @@ export const Id = z.object({ id: z.uuid() });
 export const text = (min: number, max: number) =>
   z.string().trim().min(min).max(max).refine((value) => !value.includes('\0'), 'contains an invalid character');
 
-export const User = z.object({ id: z.uuid(), email: z.string(), name: z.string() }).meta({ id: 'User' });
+export const User = z.object({ id: z.uuid(), email: z.string(), name: z.string(), demo: z.boolean() }).meta({ id: 'User' });
 
 export const DocumentSummary = z
   .object({
