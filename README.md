@@ -44,11 +44,11 @@ After changing an API route, run `pnpm gen` and commit the new spec and types. C
 
 ## Deploy
 
-Two Vercel projects from this repository and one Neon database, all on free plans. These steps have not been run against a live account yet.
+Two Vercel projects from this repository and one Neon database, all on free plans. Both apps build with `vercel build`, and the built API function starts and answers locally. The steps have not been run against a live account yet.
 
 1. **Database.** At [neon.com](https://neon.com), create a project and copy its pooled connection string (the host name contains `-pooler`).
 2. **Invite code.** Make a long random string, for example with `openssl rand -base64 24`. You will type it once to create your account.
-3. **API.** At [vercel.com/new](https://vercel.com/new), import the repository. Set the root directory to `apps/api`. Under build settings, set the build command to `pnpm --filter @sentleaf/engine build && pnpm migrate`, which creates the tables. Preview builds skip the migration. Set the variables for the Production environment only. Add the variables below, using `http://localhost:3000` for `WEB_ORIGIN` for now, and deploy.
+3. **API.** At [vercel.com/new](https://vercel.com/new), import the repository and set the root directory to `apps/api`. `apps/api/vercel.json` already sets the build command, which builds the engine and creates the tables, and runs the function in Singapore, so create the database there too. Add the variables below for the Production environment only, using `http://localhost:3000` for `WEB_ORIGIN` for now, and deploy.
 4. **Check it.** Open `/v1/health` on the API's address. It should show `{"ok":true}`.
 5. **Web.** Import the same repository again as a second project with the root directory `apps/web`. Set `API_URL` and deploy.
 6. **Connect them.** In the API project, change `WEB_ORIGIN` to the web app's address and redeploy. Until then, signing in fails with "Request origin is not allowed".
